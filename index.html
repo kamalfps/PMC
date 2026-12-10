@@ -46,7 +46,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ac);font-size:14px}details[op
 </style>
 </head>
 <body class="locked">
-<div id="lock"><div class="lk"><h1>PMC Report Generator</h1><p style="margin:0;color:var(--mut)">Sign in to continue</p><input id="le" type="email" placeholder="Email" autocomplete="username"><input id="lp" type="password" placeholder="Password" autocomplete="current-password"><button class="go" id="li" style="max-width:none;flex:none">Sign in</button><div class="note" id="lm"></div></div></div>
+<div id="lock"><div class="lk"><h1>PMC Report Generator</h1><p style="margin:0;color:var(--mut)">Enter your access password to continue</p><input id="passcode" type="password" inputmode="numeric" maxlength="4" placeholder="Access password" autocomplete="current-password" aria-label="Access password"><button class="go" id="unlockBtn" style="max-width:none;flex:none">Unlock</button><div class="note" id="lm" role="alert"></div></div></div>
 <button id="thb" aria-label="Change theme colour" title="Theme colour">🎨</button>
 <div id="thp"></div>
 <div id="toast"></div>
@@ -73,7 +73,7 @@ let DB=null;
 window.addEventListener("error",e=>{const m=document.getElementById("msg");if(m)m.textContent="Error: "+e.message});
 try{if(window.supabase&&!SUPA_URL.startsWith("YOUR"))DB=supabase.createClient(SUPA_URL.trim(),SUPA_KEY.trim())}catch(e){window.DBERR=e.message}
 
-let USER=null,PIN=null;
+let USER=null;
 const ST=["Not started","In progress","Completed","Delayed"];
 const RPT=[["Daily","Daily Progress Report","DPR"],["Weekly","Weekly Progress Report","WPR"],["Monthly","Monthly Progress Report","MPR"],["NCR","Non-Conformance Report","NCR"]];
 // field: [key,label,type,opts]  table col: same. kinds: kv / area / tb
@@ -184,7 +184,7 @@ function saveRec(){
  rec.ph=[];if(saveH()){save();return 2}
  H=old;return 0}
 let started=false;
-function gate(s){const u=s&&s.user?s.user.email:null;if(started&&u===USER)return;started=true;USER=u;document.body.classList.toggle("locked",!u);$("#who").innerHTML=u?esc(u)+' · <button id="so" style="padding:3px 10px">Sign out</button>':"";if(u){loadH().then(()=>{if(S.tab=="History")renderHist()});render()}}
+function gate(s){const u=s&&s.user?"PMC Access":null;if(started&&u===USER)return;started=true;USER=u;document.body.classList.toggle("locked",!u);$("#who").innerHTML=u?'Secure PMC session · <button id="so" style="padding:3px 10px">Sign out</button>':"";if(u){$("#dbs").textContent="Database connected";loadH().then(()=>{if(S.tab=="History")renderHist()});render()}}
 async function loadH(){const r=await DB.from("reports").select("*").order("ts",{ascending:false});if(!r.error){H=r.data||[];saveH()}else{const m=$("#msg");m.style.color="var(--warn)";m.textContent="Database error: "+r.error.message}}
 function cloud(rec){if(!DB)return;DB.from("reports").upsert(rec).then(r=>{const m=$("#dbs");m.style.color=r.error?"var(--warn)":"var(--mut)";m.textContent=r.error?"⚠ Database save FAILED: "+r.error.message:"✓ Saved to database at "+new Date().toLocaleTimeString("en-GB");toast(m.textContent,!!r.error)})}
 let LG=[];try{LG=JSON.parse(localStorage.getItem("pmc-log")||"[]")}catch(e){}
@@ -274,7 +274,7 @@ document.addEventListener("click",e=>{
  if(a.padd){PH.push({n:""});render()}
  if(a.pdel!==undefined){PH.splice(+a.pdel,1);if(!PH.length)PH.push({n:""});render()}
  
- if(t.id=="so"&&DB){DB.auth.signOut();try{["pmc-hist","pmc-log","pmc-suite"].forEach(k=>localStorage.removeItem(k))}catch(err){}H=[];LG=[];S={tab:"Daily",p:{},d:{},cur:{}};PH=[{n:""}]}
+ if(t.id=="so"&&DB){DB.auth.signOut()}
  if(a.act=="cp")copyPrev();
  if(a.act=="bw")buildWeekly();
  if(a.hv){S.hv=a.hv;save();renderHist()}
@@ -363,10 +363,10 @@ function unlock(){document.body.classList.remove("locked");$("#who").innerHTML=(
 
 
 
-$("#li").onclick=async()=>{if(!DB)return;$("#lm").textContent="";const r=await DB.auth.signInWithPassword({email:$("#le").value.trim(),password:$("#lp").value});if(r.error)$("#lm").textContent="Wrong email or password"};
-$("#lp").addEventListener("keydown",e=>{if(e.key=="Enter")$("#li").click()});
-if(!DB)unlock();
-else{DB.auth.getSession().then(r=>gate(r.data.session));DB.auth.onAuthStateChange((_e,s)=>gate(s))}
+async function unlockWithCode(){const m=$("#lm"),b=$("#unlockBtn"),code=$("#passcode").value.trim();m.textContent="";if(!DB){m.textContent="Database connection unavailable. Please reload and try again.";return}if(!/^\\d{4}$/.test(code)){m.textContent="Enter your 4-digit access password.";return}b.disabled=true;b.textContent="Verifying…";try{const {data,error}=await DB.functions.invoke("pmc-access",{body:{passcode:code}});if(error)throw error;if(!data||!data.session)throw new Error((data&&data.error)||"Access could not be verified.");const {error:sessionError}=await DB.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});if(sessionError)throw sessionError;$("#passcode").value=""}catch(e){m.textContent=(e&&e.message)||"Incorrect password or service unavailable."}finally{b.disabled=false;b.textContent="Unlock"}}
+$("#unlockBtn").onclick=unlockWithCode;
+$("#passcode").addEventListener("keydown",e=>{if(e.key==="Enter")unlockWithCode()});
+if(DB){DB.auth.getSession().then(r=>gate(r.data.session));DB.auth.onAuthStateChange((_e,s)=>gate(s))}
 
 
 (function(){
