@@ -37,6 +37,14 @@ drop policy if exists "PMC app user manages reports" on public.reports;
 drop policy if exists "PMC app user reads activity logs" on public.report_logs;
 drop policy if exists "PMC app user writes activity logs" on public.report_logs;
 
+-- Remove the currently deployed team-wide policies discovered in the existing database.
+drop policy if exists "team delete" on public.reports;
+drop policy if exists "team insert" on public.reports;
+drop policy if exists "team read" on public.reports;
+drop policy if exists "team update" on public.reports;
+drop policy if exists "team log insert" on public.report_logs;
+drop policy if exists "team log read" on public.report_logs;
+
 -- Only the dedicated Auth user whose app_metadata contains {"pmc_access":"true"}
 -- can access the report data. Do not grant this metadata to ordinary users.
 create policy "PMC app user manages reports"
