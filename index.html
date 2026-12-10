@@ -46,7 +46,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ac);font-size:14px}details[op
 </style>
 </head>
 <body class="locked">
-<div id="lock"><div class="lk"><h1>PMC Report Generator</h1><p style="margin:0;color:var(--mut)">Sign in to continue</p><input id="le" type="email" placeholder="Email" autocomplete="username"><input id="lp" type="password" placeholder="Password" autocomplete="current-password"><button class="go" id="li" style="max-width:none;flex:none">Sign in</button><div class="note" id="lm"></div></div></div>
+<div id="lock"><div class="lk"><h1>PMC Report Generator</h1><p style="margin:0;color:var(--mut)">Enter your access password to continue</p><input id="lp" type="password" inputmode="numeric" maxlength="4" placeholder="Enter password" autocomplete="current-password"><button class="go" id="li" style="max-width:none;flex:none">Unlock</button><div class="note" id="lm"></div></div></div>
 <button id="thb" aria-label="Change theme colour" title="Theme colour">🎨</button>
 <div id="thp"></div>
 <div id="toast"></div>
@@ -73,7 +73,7 @@ let DB=null;
 window.addEventListener("error",e=>{const m=document.getElementById("msg");if(m)m.textContent="Error: "+e.message});
 try{if(window.supabase&&!SUPA_URL.startsWith("YOUR"))DB=supabase.createClient(SUPA_URL.trim(),SUPA_KEY.trim())}catch(e){window.DBERR=e.message}
 
-let USER=null,PIN=null;
+let USER="PMC user";
 const ST=["Not started","In progress","Completed","Delayed"];
 const RPT=[["Daily","Daily Progress Report","DPR"],["Weekly","Weekly Progress Report","WPR"],["Monthly","Monthly Progress Report","MPR"],["NCR","Non-Conformance Report","NCR"]];
 // field: [key,label,type,opts]  table col: same. kinds: kv / area / tb
@@ -184,9 +184,9 @@ function saveRec(){
  rec.ph=[];if(saveH()){save();return 2}
  H=old;return 0}
 let started=false;
-function gate(s){const u=s&&s.user?s.user.email:null;if(started&&u===USER)return;started=true;USER=u;document.body.classList.toggle("locked",!u);$("#who").innerHTML=u?esc(u)+' · <button id="so" style="padding:3px 10px">Sign out</button>':"";if(u){loadH().then(()=>{if(S.tab=="History")renderHist()});render()}}
+
 async function loadH(){const r=await DB.from("reports").select("*").order("ts",{ascending:false});if(!r.error){H=r.data||[];saveH()}else{const m=$("#msg");m.style.color="var(--warn)";m.textContent="Database error: "+r.error.message}}
-function cloud(rec){if(!DB)return;DB.from("reports").upsert(rec).then(r=>{const m=$("#dbs");m.style.color=r.error?"var(--warn)":"var(--mut)";m.textContent=r.error?"⚠ Database save FAILED: "+r.error.message:"✓ Saved to database at "+new Date().toLocaleTimeString("en-GB");toast(m.textContent,!!r.error)})}
+function cloud(rec){if(!DB){const m=$("#dbs");m.textContent="Offline mode · report saved only in this browser";m.style.color="var(--warn)";return}DB.from("reports").upsert(rec).then(r=>{const m=$("#dbs");m.style.color=r.error?"var(--warn)":"var(--mut)";m.textContent=r.error?"⚠ Cloud save failed: "+r.error.message:"✓ Saved to Supabase at "+new Date().toLocaleTimeString("en-GB");if(r.error)toast(m.textContent,true)})}
 let LG=[];try{LG=JSON.parse(localStorage.getItem("pmc-log")||"[]")}catch(e){}
 function lab(t,k){for(const s of CFG[t]||[]){if(s.id==k)return s.t;if(s.f){const f=s.f.find(x=>x[0]==k);if(f)return f[1]}}return k}
 function logAct(action,rec,note){
@@ -263,7 +263,7 @@ function renderHist(){
  $("#proj").innerHTML="";
  const q=(S.q||"").toLowerCase();
  const L=H.filter(r=>(!S.pf||(r.p.project||"")==S.pf)&&(!q||(r.type+" "+(r.p.project||"")+" "+(r.d.repno||"")+" "+(r.d.date||"")).toLowerCase().includes(q)));
- $("#form").innerHTML='<section><input id="hq" placeholder="Search project, report no., type…" value="'+esc(S.q||"")+'"><div class="rows" style="margin-top:10px">'+(L.map(r=>'<div class="row" style="display:flex;flex-wrap:wrap;align-items:center"><div style="flex:1 1 220px"><b>'+r.type+' '+esc(r.d.repno||"")+'</b><br><span style="color:var(--mut);font-size:13px">'+esc(r.p.project||"No project")+' · '+fmt(r.d.date)+(r.author?' · created by '+esc(r.author):'')+(r.edited_by&&r.edited_by!=r.author?' · last edit by '+esc(r.edited_by):'')+' · saved '+new Date(r.ts).toLocaleString("en-GB")+'</span></div><button data-open="'+r.id+'">Open</button><button data-copy="'+r.id+'">Copy</button><button class="del" data-rm="'+r.id+'">✕</button></div>').join("")||'<p style="color:var(--mut)">No saved reports yet. Fill a report and tap Save or Generate PDF.</p>')+'</div></section><section><h2>Backup</h2><p style="color:var(--mut);font-size:13px;margin-top:0">Reports are saved in this browser only. Export a backup to keep them safe or move them to another device.</p><button id="ex">Export backup</button> <label style="margin-top:10px">Import backup file</label><input type="file" id="im" accept=".json"></section>';
+ $("#form").innerHTML='<section><input id="hq" placeholder="Search project, report no., type…" value="'+esc(S.q||"")+'"><div class="rows" style="margin-top:10px">'+(L.map(r=>'<div class="row" style="display:flex;flex-wrap:wrap;align-items:center"><div style="flex:1 1 220px"><b>'+r.type+' '+esc(r.d.repno||"")+'</b><br><span style="color:var(--mut);font-size:13px">'+esc(r.p.project||"No project")+' · '+fmt(r.d.date)+(r.author?' · created by '+esc(r.author):'')+(r.edited_by&&r.edited_by!=r.author?' · last edit by '+esc(r.edited_by):'')+' · saved '+new Date(r.ts).toLocaleString("en-GB")+'</span></div><button data-open="'+r.id+'">Open</button><button data-copy="'+r.id+'">Copy</button><button class="del" data-rm="'+r.id+'">✕</button></div>').join("")||'<p style="color:var(--mut)">No saved reports yet. Fill a report and tap Save or Generate PDF.</p>')+'</div></section><section><h2>Backup</h2><p style="color:var(--mut);font-size:13px;margin-top:0">Reports are saved to Supabase cloud storage and cached in this browser. Export a backup for an additional copy.</p><button id="ex">Export backup</button> <label style="margin-top:10px">Import backup file</label><input type="file" id="im" accept=".json"></section>';
 }
 const _r=render;render=function(){$(".bar").style.display=S.tab=="History"?"none":"flex";if(S.tab=="History"){renderHist();if(DB)Promise.all([loadH(),loadLog()]).then(()=>{if(S.tab=="History")renderHist()});return}_r();fold();extras()};
 document.addEventListener("input",e=>{if(e.target.dataset.pn!==undefined)PH[+e.target.dataset.pn].n=e.target.value;if(e.target.id=="hq"){S.q=e.target.value;renderHist();const h=$("#hq");h.focus();h.setSelectionRange(1e3,1e3)}});
@@ -274,7 +274,7 @@ document.addEventListener("click",e=>{
  if(a.padd){PH.push({n:""});render()}
  if(a.pdel!==undefined){PH.splice(+a.pdel,1);if(!PH.length)PH.push({n:""});render()}
  
- if(t.id=="so"&&DB){DB.auth.signOut();try{["pmc-hist","pmc-log","pmc-suite"].forEach(k=>localStorage.removeItem(k))}catch(err){}H=[];LG=[];S={tab:"Daily",p:{},d:{},cur:{}};PH=[{n:""}]}
+ if(t.id=="so"){sessionStorage.removeItem("pmc-access");document.body.classList.add("locked");$("#lp").value="";$("#lm").textContent=""}
  if(a.act=="cp")copyPrev();
  if(a.act=="bw")buildWeekly();
  if(a.hv){S.hv=a.hv;save();renderHist()}
@@ -358,15 +358,12 @@ async function gen(){
 }
 $("#gen").onclick=gen;
 $("#sv").onclick=()=>{const m=$("#msg"),r=saveRec();m.style.color=r?"var(--mut)":"var(--warn)";m.textContent=r==1?"Saved to History ✓":r==2?"Saved without photos (browser storage nearly full).":"Storage full. Delete old reports or export a backup."};
-function unlock(){document.body.classList.remove("locked");$("#who").innerHTML=($("#dbs").textContent=DB?"Database status: no save yet":"Database status: NOT connected (offline mode)",DB?"Database connected":"Offline mode: saved on this device only"+(window.DBERR?" (database settings error: "+window.DBERR+")":""));render();if(DB)loadH().then(()=>{if(S.tab=="History")renderHist()})}
+function unlock(){document.body.classList.remove("locked");$("#who").innerHTML='Local access · <button id="so" style="padding:3px 10px">Lock</button>';$("#dbs").textContent=DB?"Database connected · cloud saving enabled":"Database not connected · offline mode";render();if(DB)loadH().then(()=>{if(S.tab=="History")renderHist()})}
 
-
-
-
-$("#li").onclick=async()=>{if(!DB)return;$("#lm").textContent="";const r=await DB.auth.signInWithPassword({email:$("#le").value.trim(),password:$("#lp").value});if(r.error)$("#lm").textContent="Wrong email or password"};
+const ACCESS_CODES=new Set(["1523","2710"]);
+$("#li").onclick=()=>{const entered=$("#lp").value;if(ACCESS_CODES.has(entered)){sessionStorage.setItem("pmc-access","1");$("#lm").textContent="";$("#lp").value="";unlock()}else{$("#lm").textContent="Incorrect password. Try again." ;$("#lp").value="";$("#lp").focus()}};
 $("#lp").addEventListener("keydown",e=>{if(e.key=="Enter")$("#li").click()});
-if(!DB)unlock();
-else{DB.auth.getSession().then(r=>gate(r.data.session));DB.auth.onAuthStateChange((_e,s)=>gate(s))}
+if(sessionStorage.getItem("pmc-access")==="1")unlock();else document.body.classList.add("locked");
 
 
 (function(){
