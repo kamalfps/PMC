@@ -1,6 +1,9 @@
 name: Deploy PMC access function
 
 on:
+  push:
+    branches:
+      - feat/secure-pmc-access
   workflow_dispatch:
 
 permissions:
