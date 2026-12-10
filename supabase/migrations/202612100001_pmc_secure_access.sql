@@ -1,4 +1,4 @@
--- PMC Report Generator: cloud schema and access controls
+-- PMC Report Generator: report schema, app-only RLS and access rate limiting.
 -- Apply in Supabase SQL Editor before deploying the updated GitHub Pages app.
 
 create table if not exists public.reports (
@@ -27,31 +27,37 @@ create table if not exists public.report_logs (
 alter table public.reports enable row level security;
 alter table public.report_logs enable row level security;
 
--- Remove any old broad policies before installing authenticated-only policies.
+-- Remove previous public/broad policies, including names from earlier setup attempts.
 drop policy if exists "Public access to PMC reports" on public.reports;
 drop policy if exists "Public access to PMC logs" on public.report_logs;
 drop policy if exists "Authenticated users can manage PMC reports" on public.reports;
 drop policy if exists "Authenticated users can read PMC activity logs" on public.report_logs;
 drop policy if exists "Authenticated users can add PMC activity logs" on public.report_logs;
+drop policy if exists "PMC app user manages reports" on public.reports;
+drop policy if exists "PMC app user reads activity logs" on public.report_logs;
+drop policy if exists "PMC app user writes activity logs" on public.report_logs;
 
-create policy "Authenticated users can manage PMC reports"
+-- Only the dedicated Auth user whose app_metadata contains {"pmc_access":"true"}
+-- can access the report data. Do not grant this metadata to ordinary users.
+create policy "PMC app user manages reports"
 on public.reports for all to authenticated
-using (true) with check (true);
+using ((auth.jwt() -> 'app_metadata' ->> 'pmc_access') = 'true')
+with check ((auth.jwt() -> 'app_metadata' ->> 'pmc_access') = 'true');
 
-create policy "Authenticated users can read PMC activity logs"
+create policy "PMC app user reads activity logs"
 on public.report_logs for select to authenticated
-using (true);
+using ((auth.jwt() -> 'app_metadata' ->> 'pmc_access') = 'true');
 
-create policy "Authenticated users can add PMC activity logs"
+create policy "PMC app user writes activity logs"
 on public.report_logs for insert to authenticated
-with check (true);
+with check ((auth.jwt() -> 'app_metadata' ->> 'pmc_access') = 'true');
 
 revoke all on public.reports from anon;
 revoke all on public.report_logs from anon;
 grant select, insert, update, delete on public.reports to authenticated;
 grant select, insert on public.report_logs to authenticated;
 
--- Server-side rate limiting for the password-verification Edge Function.
+-- Server-side rate limiting. This table is only accessed by service_role.
 create table if not exists public.pmc_access_attempts (
   ip_hash text primary key,
   window_started_at timestamptz not null default now(),
@@ -69,10 +75,10 @@ security definer
 set search_path = public
 as $$
 declare
-  v record;
+  v public.pmc_access_attempts%rowtype;
 begin
   insert into public.pmc_access_attempts(ip_hash, window_started_at, attempts, blocked_until)
-  values (p_ip_hash, now(), 1, null)
+  values (p_ip_hash, now(), 0, null)
   on conflict (ip_hash) do nothing;
 
   select * into v
@@ -91,13 +97,17 @@ begin
     return true;
   end if;
 
-  update public.pmc_access_attempts
-     set attempts = attempts + 1,
-         blocked_until = case when attempts + 1 >= 10 then now() + interval '30 minutes' else blocked_until end
-   where ip_hash = p_ip_hash
-   returning * into v;
+  if v.attempts >= 9 then
+    update public.pmc_access_attempts
+       set attempts = attempts + 1, blocked_until = now() + interval '30 minutes'
+     where ip_hash = p_ip_hash;
+    return false;
+  end if;
 
-  return v.attempts < 10;
+  update public.pmc_access_attempts
+     set attempts = attempts + 1
+   where ip_hash = p_ip_hash;
+  return true;
 end;
 $$;
 
