@@ -41,7 +41,7 @@ Deno.serve(async (req: Request) => {
   const salt = Deno.env.get("PMC_RATE_LIMIT_SALT") ?? "";
 
   if (!url || !anonKey || !serviceKey || !salt ||
-      !/^\\d{4}$/.test(code1) || !/^\\d{4}$/.test(code2) ||
+      !/^\d{4}$/.test(code1) || !/^\d{4}$/.test(code2) ||
       !sessionEmail || !sessionPassword) {
     return json(503, { error: "Access service is not configured. Contact the administrator." });
   }
@@ -53,7 +53,7 @@ Deno.serve(async (req: Request) => {
     return json(400, { error: "Invalid request." });
   }
   const supplied = typeof body.passcode === "string" ? body.passcode : "";
-  if (!/^\\d{4}$/.test(supplied)) {
+  if (!/^\d{4}$/.test(supplied)) {
     return json(400, { error: "Enter a valid 4-digit access password." });
   }
 
