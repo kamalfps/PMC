@@ -342,7 +342,7 @@ async function gen(){
   if(s.tot){const t=[{content:"TOTAL",colSpan:Math.min(2,cols.length+1),styles:{fontStyle:"bold"}}];cols.slice(1).forEach(c=>t.push(c[2]=="number"?{content:String(rows.reduce((a,r)=>a+(+r[c[0]]||0),0)),styles:{fontStyle:"bold"}}:""));if(s.calc)t.push({content:String(rows.reduce((a,r)=>a+rt(r),0)),styles:{fontStyle:"bold"}});b.push(t)}
   doc.autoTable({...base,startY:title(s.t),head:[["#",...cols.map(c=>c[1]),...(s.calc?["Total"]:[])]],body:b,columnStyles:{0:{cellWidth:10}}});
  });
- y=doc.lastAutoTable.finalY+22;if(y>272){doc.addPage();y=40}
+ y=(doc.lastAutoTable?doc.lastAutoTable.finalY:y)+22;if(y>272){doc.addPage();y=40}
  doc.setFontSize(9);doc.setFont("helvetica","normal");[0,1,2].forEach(i=>doc.line(14+i*62,y,66+i*62,y));
  ["Site Engineer","Project Manager","Client / Consultant"].forEach((t,i)=>{doc.text(t,14+i*62,y+5);doc.text("(Sign & date)",14+i*62,y+9)});
  const pg=doc.getNumberOfPages();
