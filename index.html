@@ -43,6 +43,20 @@ button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--bd);
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:20px;padding:8px 16px;font-size:14px;z-index:30;display:none;max-width:92%;text-align:center}
 #lock{display:none;position:fixed;inset:0;background:var(--bg);align-items:center;justify-content:center;z-index:20;padding:20px}.locked #lock{display:flex}.locked .wrap,.locked .bar{display:none!important}.lk{width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px}
 summary{cursor:pointer;font-weight:600;color:var(--ac);font-size:14px}details[open]>summary{margin-bottom:9px}
+
+.dashgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin-bottom:11px}
+.metric{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:13px}
+.metric b{display:block;font-size:24px;line-height:1.2}
+.metric span{font-size:12px;color:var(--mut)}
+.projectcard{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:8px 0}
+.projecttop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.track{height:7px;background:var(--bg);border-radius:8px;overflow:hidden;margin:8px 0}
+.track i{display:block;height:100%;background:var(--ac)}
+.muted{color:var(--mut);font-size:12px}
+
+.wrrow{border:1px solid var(--bd);border-radius:9px;padding:10px;margin:9px 0}
+.wrrow .g{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.wrhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body class="locked">
@@ -139,7 +153,7 @@ function fmt(d){if(!d)return"-";const x=new Date(d);return isNaN(x)?d:x.toLocale
 function left(){const d=S.p.deadline;if(!d)return null;const r=D().date||new Date().toISOString().slice(0,10);return Math.round((new Date(d)-new Date(r))/864e5)}
 function chip(){const n=left();$("#dl").textContent=n==null?"Days to deadline: – (set deadline)":"Days to deadline: "+n;}
 function render(){
- $("#tabs").innerHTML=[...RPT,["History"]].map(r=>`<button data-tab="${r[0]}" class="${r[0]==S.tab?"on":""}">${r[0]}</button>`).join("");
+ $("#tabs").innerHTML=[["Dashboard"],...RPT,["Work Register"],["History"]].map(r=>`<button data-tab="${r[0]}" class="${r[0]==S.tab?"on":""}">${r[0]}</button>`).join("");
  $("#proj").innerHTML=`<section><h2>Project details (shared by all reports)</h2><div class="g">${PJ.map(f=>`<div class="${f[0]=="deadline"?"req":""}"><label>${f[1]}</label>${inp(f,`data-p="${f[0]}"`,S.p[f[0]])}</div>`).join("")}<div><label>Letterhead logo / photo (optional)</label><input type="file" accept="image/*" data-logo><small>PNG or JPG. Used in generated PDF letterhead.</small>${S.p.logo?`<img src="${S.p.logo}" alt="Letterhead logo preview" style="display:block;max-width:150px;max-height:80px;object-fit:contain;margin-top:8px"> <button type="button" data-logo-remove>Remove logo</button>`:""}</div></div><div class="chip" id="dl"></div></section>`;
  const d=D();
  $("#form").innerHTML=CFG[S.tab].map(s=>{
@@ -171,10 +185,13 @@ function fold(){
 }
 if(S.p.contractor=="Articates"||S.p.contractor=="Architect")S.p.contractor="";
 let H=[];try{H=JSON.parse(localStorage.getItem("pmc-hist")||"[]")}catch(e){}
-const saveH=()=>{try{localStorage.setItem("pmc-hist",JSON.stringify(H));return true}catch(e){return false}};
+const saveH=()=>{try{const compact=H.map(r=>({...r,ph:Array.isArray(r.ph)?r.ph.map(w=>{const o={n:w.n||""};PHS.forEach(([k])=>{if(w[k]&&w[k].path)o[k]={path:w[k].path,w:w[k].w||0,h:w[k].h||0}});return o}):[]}));localStorage.setItem("pmc-hist",JSON.stringify(compact));return true}catch(e){return false}};
+function photoRecord(w){const o={n:w.n||""};PHS.forEach(([k])=>{if(w[k]&&w[k].path)o[k]={path:w[k].path,w:w[k].w||0,h:w[k].h||0}});return o}
+function photoRecord(w){const o={n:w.n||""};PHS.forEach(([k])=>{if(w[k]&&w[k].path)o[k]={path:w[k].path,w:w[k].w||0,h:w[k].h||0}});return o}
+
 function saveRec(){
  const id=S.cur[S.tab]||(S.cur[S.tab]=Date.now().toString(36));
- const rec={id,author:USER||undefined,type:S.tab,ts:Date.now(),p:{...S.p},d:JSON.parse(JSON.stringify(D())),ph:S.tab=="Daily"?JSON.parse(JSON.stringify(PH)):[]};
+ const rec={id,author:USER||undefined,type:S.tab,ts:Date.now(),p:{...S.p},d:JSON.parse(JSON.stringify(D())),ph:S.tab=="Daily"?PH.map(photoRecord):[]};
  const prev=H.find(x=>x.id==id);
  if(!prev)logAct("created",rec);
  else{const ks=Object.keys({...prev.d,...rec.d}).filter(k=>JSON.stringify((prev.d||{})[k])!==JSON.stringify(rec.d[k])).map(k=>lab(rec.type,k));if(JSON.stringify(prev.ph||[])!==JSON.stringify(rec.ph))ks.push("Photographs");if(JSON.stringify(prev.p)!==JSON.stringify(rec.p))ks.push("Project details");if(ks.length)logAct("edited",rec,"Changed: "+[...new Set(ks)].join(", "))}
@@ -258,6 +275,62 @@ function buildWeekly(){
  const last=ds[ds.length-1].d;d.next=(last.nx||[]).filter(r=>r.a).map(r=>"- "+r.a+(r.t?" ("+r.t+")":"")).join("\n");
  save();render();toast("Built from "+ds.length+" Daily report(s). Please review and add your initiative.")}
 function saveBlob(b,n){const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove()}
+function renderDashboard(){
+ const names=Object.keys(projects());
+ const records=H.slice().sort((a,b)=>(b.ts||0)-(a.ts||0));
+ const delayed=[],upcoming=[];
+ names.forEach(name=>{
+  const rs=records.filter(r=>(r.p&&r.p.project||"").trim()==name);
+  const p=rs[0]&&rs[0].p||{};
+  rs.forEach(r=>(r.d&&r.d.sched||[]).forEach(s=>{
+   const st=(s.t||"").toLowerCase(),due=s.e||s.s;
+   if(st=="delayed")delayed.push({name,activity:s.a||"Unnamed activity",date:due});
+  }));
+  if(p.deadline){const days=Math.ceil((new Date(p.deadline+"T00:00:00")-new Date())/864e5);if(days>=0&&days<=30)upcoming.push({name,days,date:p.deadline});}
+ });
+ const daily=records.filter(r=>r.type=="Daily");
+ const manpower=daily.reduce((sum,r)=>(r.d&&r.d.man||[]).reduce((n,m)=>n+(+m.sk||0)+(+m.us||0),sum),0);
+ const avg=rs=>{const vals=[];rs.filter(r=>r.type=="Daily").forEach(r=>(r.d&&r.d.works||[]).forEach(w=>{if(w.p!==""&&w.p!=null&&isFinite(+w.p))vals.push(+w.p)}));return vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length):null};
+ $("#proj").innerHTML="";
+ $("#form").innerHTML=`
+  <div class="dashgrid">
+   <div class="metric"><b>${names.length}</b><span>Projects recorded</span></div>
+   <div class="metric"><b>${records.length}</b><span>Saved reports</span></div>
+   <div class="metric"><b>${daily.length}</b><span>Daily reports</span></div>
+   <div class="metric"><b>${manpower}</b><span>Manpower entries* (sum of recorded labour)</span></div>
+   <div class="metric"><b>${delayed.length}</b><span>Activities marked delayed</span></div>
+  </div>
+  <section><h2>Project overview</h2>
+   ${names.length?names.map(name=>{
+    const rs=records.filter(r=>(r.p&&r.p.project||"").trim()==name),p=rs[0]&&rs[0].p||{},progress=avg(rs),deadline=p.deadline?new Date(p.deadline+"T00:00:00"):null,days=deadline?Math.ceil((deadline-new Date())/864e5):null;
+    const count=rs.length,latest=rs[0];
+    return '<div class="projectcard"><div class="projecttop"><div><b>'+esc(name)+'</b><div class="muted">'+esc(p.client||"Client not set")+' · '+count+' report(s)</div></div><button data-project="'+esc(name)+'">Open</button></div><div class="track"><i style="width:'+Math.max(0,Math.min(100,progress||0))+'%"></i></div><div class="muted">'+(progress==null?"Progress not entered":progress+"% average recorded work progress")+' · '+(days==null?"Deadline not set":days<0?Math.abs(days)+" day(s) overdue":days+" day(s) to deadline")+'</div><div class="muted">Latest: '+(latest?esc(latest.type+" · "+fmt(latest.d&&latest.d.date)+" · "+new Date(latest.ts).toLocaleDateString("en-GB")):"No reports")+'</div></div>';
+   }).join(""):'<p class="muted">No projects yet. Create your first report and enter a project name to see it here.</p>'}
+  </section>
+  <div class="g">
+   <section><h2>Upcoming deadlines</h2>${upcoming.length?upcoming.sort((a,b)=>a.days-b.days).map(x=>'<p><b>'+esc(x.name)+'</b><br><span class="muted">'+fmt(x.date)+' · '+x.days+' day(s) left</span></p>').join(""):'<p class="muted">No project deadlines within the next 30 days.</p>'}</section>
+   <section><h2>Delayed activities</h2>${delayed.length?delayed.map(x=>'<p><b>'+esc(x.activity)+'</b><br><span class="muted">'+esc(x.name)+(x.date?' · '+fmt(x.date):'')+'</span></p>').join(""):'<p class="muted">No activities marked delayed in saved schedules.</p>'}</section>
+  </div>
+  <section><h2>Recent reports</h2>${records.slice(0,6).map(r=>'<div class="projectcard"><b>'+esc(r.type)+' '+esc(r.d&&r.d.repno||"")+'</b><div class="muted">'+esc(r.p&&r.p.project||"No project")+' · '+fmt(r.d&&r.d.date)+' · '+new Date(r.ts).toLocaleString("en-GB")+'</div><button data-open="'+esc(r.id)+'" style="margin-top:7px">Open report</button></div>').join("")||'<p class="muted">No saved reports yet.</p>'}</section>
+  <p class="muted">*Manpower figure is the sum of labour counts entered in saved Daily reports, not a live headcount.</p>`;
+}
+function workRegister(){
+ const rows=Array.isArray(S.p.workRegister)?S.p.workRegister:[];
+ $("#proj").innerHTML='<section><h2>Project selection</h2><label>Select project</label><select id="wrProject"><option value="">'+(S.p.project?'Current: '+esc(S.p.project):'Choose a project in Project details first')+'</option>'+Object.keys(projects()).map(n=>'<option>'+esc(n)+'</option>').join("")+'</select><p style="color:var(--mut);font-size:12px">The register belongs to the selected project. Choose a saved project to load its register.</p></section>';
+ $("#form").innerHTML='<section><div class="wrhead"><div><h2 style="margin-bottom:3px">Project Work Register</h2><span style="color:var(--mut);font-size:12px">Track BOQ items, quantities, ownership, dates and progress.</span></div><button class="add" data-wr-add="1">+ Add work item</button></div><div id="wrRows">'+(rows.length?rows.map((r,i)=>'<div class="wrrow"><div class="wrhead"><b>Work item '+(i+1)+'</b><button class="del" data-wr-del="'+i+'">Remove</button></div><div class="g">'+[['code','Work ID'],['desc','Work description'],['loc','Location / floor'],['qty','BOQ quantity'],['unit','Unit'],['start','Planned start'],['finish','Target finish'],['owner','Responsible person'],['status','Status'],['progress','Progress %'],['actual','Executed quantity'],['remarks','Remarks']].map(([k,l])=>'<div><label>'+l+'</label><input data-wr="'+k+'" data-i="'+i+'" value="'+esc(r[k]||'')+'" '+(k=='start'||k=='finish'?'type="date"':k=='progress'?'type="number" min="0" max="100"':k=='qty'||k=='actual'?'type="number" min="0"':'')+'></div>').join("")+'</div></div>').join(""):'<p style="color:var(--mut);padding:10px">No work items yet. Tap “Add work item” to start the register.</p>')+'</div><div class="wrhead"><span style="color:var(--mut);font-size:12px" id="wrStatus">Changes save automatically on this device.</span><button class="go" id="wrCloud" style="flex:none">Save register to cloud</button></div></section>';
+}
+document.addEventListener("change",e=>{if(e.target.id=="wrProject"&&e.target.value){const pr=projects()[e.target.value];if(pr){S.p={...pr,by:S.p.by};save();workRegister()}}});
+async function saveWorkRegisterCloud(){
+ const project=(S.p.project||"").trim(),m=$("#wrStatus");
+ if(!project){m.textContent="Enter a project name in Project details first.";return}
+ if(!DB||!USER){m.textContent="Cloud connection unavailable. Register is saved on this device.";return}
+ const matching=H.filter(r=>(r.p&&r.p.project||"").trim()==project);
+ if(!matching.length){m.textContent="Save at least one report for this project first. Register is saved locally for now.";return}
+ const updated=matching.map(r=>({...r,p:{...(r.p||{}),workRegister:clone(S.p.workRegister||[])}}));
+ for(const r of updated){const {error}=await DB.from("reports").update({p:r.p}).eq("id",r.id);if(error){m.textContent="Cloud save failed: "+error.message;return}}
+ updated.forEach(r=>{const i=H.findIndex(x=>x.id==r.id);if(i>=0)H[i]=r});
+ saveH();m.textContent="Register saved to cloud ✓";
+}
 function renderHist(){
  $("#tabs").innerHTML=[...RPT,["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
  $("#proj").innerHTML="";
@@ -265,11 +338,11 @@ function renderHist(){
  const L=H.filter(r=>(!S.pf||(r.p.project||"")==S.pf)&&(!q||(r.type+" "+(r.p.project||"")+" "+(r.d.repno||"")+" "+(r.d.date||"")).toLowerCase().includes(q)));
  $("#form").innerHTML='<section><input id="hq" placeholder="Search project, report no., type…" value="'+esc(S.q||"")+'"><div class="rows" style="margin-top:10px">'+(L.map(r=>'<div class="row" style="display:flex;flex-wrap:wrap;align-items:center"><div style="flex:1 1 220px"><b>'+r.type+' '+esc(r.d.repno||"")+'</b><br><span style="color:var(--mut);font-size:13px">'+esc(r.p.project||"No project")+' · '+fmt(r.d.date)+(r.author?' · created by '+esc(r.author):'')+(r.edited_by&&r.edited_by!=r.author?' · last edit by '+esc(r.edited_by):'')+' · saved '+new Date(r.ts).toLocaleString("en-GB")+'</span></div><button data-open="'+r.id+'">Open</button><button data-copy="'+r.id+'">Copy</button><button class="del" data-rm="'+r.id+'">✕</button></div>').join("")||'<p style="color:var(--mut)">No saved reports yet. Fill a report and tap Save or Generate PDF.</p>')+'</div></section><section><h2>Backup</h2><p style="color:var(--mut);font-size:13px;margin-top:0">Reports are saved in this browser only. Export a backup to keep them safe or move them to another device.</p><button id="ex">Export backup</button> <label style="margin-top:10px">Import backup file</label><input type="file" id="im" accept=".json"></section>';
 }
-const _r=render;render=function(){$(".bar").style.display=S.tab=="History"?"none":"flex";if(S.tab=="History"){renderHist();if(DB)Promise.all([loadH(),loadLog()]).then(()=>{if(S.tab=="History")renderHist()});return}_r();fold();extras()};
+const _r=render;render=function(){$(".bar").style.display=(S.tab=="History"||S.tab=="Dashboard"||S.tab=="Work Register")?"none":"flex";if(S.tab=="Dashboard"){renderDashboard();if(DB)loadH().then(()=>{if(S.tab=="Dashboard")renderDashboard()});return}if(S.tab=="Work Register"){workRegister();return}if(S.tab=="History"){renderHist();if(DB)Promise.all([loadH(),loadLog()]).then(()=>{if(S.tab=="History")renderHist()});return}_r();fold();extras()};
 document.addEventListener("input",e=>{if(e.target.dataset.pn!==undefined)PH[+e.target.dataset.pn].n=e.target.value;if(e.target.id=="hq"){S.q=e.target.value;renderHist();const h=$("#hq");h.focus();h.setSelectionRange(1e3,1e3)}});
 document.addEventListener("click",e=>{
  const t=e.target,a=t.dataset;
- if(a.open||a.copy){const r=H.find(x=>x.id==(a.open||a.copy));if(!r)return;S.tab=r.type;S.p={...r.p};S.d[r.type]=JSON.parse(JSON.stringify(r.d));PH=ph2(r.ph);if(a.copy){S.cur[r.type]=null;delete S.d[r.type].repno}else S.cur[r.type]=r.id;save();render()}
+ if(a.open||a.copy){const r=H.find(x=>x.id==(a.open||a.copy));if(!r)return;S.tab=r.type;S.p={...r.p};S.d[r.type]=JSON.parse(JSON.stringify(r.d));PH=ph2(r.ph);if(a.copy){S.cur[r.type]=null;delete S.d[r.type].repno}else S.cur[r.type]=r.id;save();render();hydratePhotos(PH).then(()=>{if(S.tab==r.type)render()})}
  if(a.rm&&confirm("Delete this saved report?")){const r0=H.find(x=>x.id==a.rm);if(r0)logAct("deleted",r0);if(DB)DB.from("reports").delete().eq("id",a.rm).then(r=>{if(r.error)alert("Could not delete: "+r.error.message)});H=H.filter(x=>x.id!=a.rm);saveH();renderHist()}
  if(a.padd){PH.push({n:""});render()}
  if(a.logoRemove){delete S.p.logo;save();render()}
@@ -285,7 +358,8 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{if(e.target.dataset.logo!==undefined&&e.target.files&&e.target.files[0]){const file=e.target.files[0];if(!file.type.startsWith("image/")){toast("Choose an image file",true);return}const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),scale=Math.min(1,500/Math.max(im.width,im.height));c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext("2d").drawImage(im,0,0,c.width,c.height);S.p.logo=c.toDataURL("image/jpeg",.82);save();render();toast("Letterhead logo saved on this browser")};im.onerror=()=>toast("Could not read that image",true);im.src=fr.result};fr.readAsDataURL(file);return}if(e.target.id!="im"||!e.target.files[0])return;const fr=new FileReader();fr.onload=()=>{try{JSON.parse(fr.result).forEach(r=>{if(r&&r.id&&!H.some(x=>x.id==r.id))H.push(r)});H.sort((a,b)=>b.ts-a.ts);saveH();renderHist()}catch(err){alert("Invalid backup file")}};fr.readAsText(e.target.files[0])});
 document.addEventListener("input",e=>{
  const t=e.target,a=t.dataset;
- if(a.p!==undefined){S.p[a.p]=t.value;chip()}
+ if(a.wr!==undefined){if(!Array.isArray(S.p.workRegister))S.p.workRegister=[];if(!S.p.workRegister[+a.i])S.p.workRegister[+a.i]={};S.p.workRegister[+a.i][a.wr]=t.value;const st=$("#wrStatus");if(st)st.textContent="Unsaved changes · automatically saved on this device."}
+  else if(a.p!==undefined){S.p[a.p]=t.value;chip()}
  else if(a.f!==undefined){D()[a.f]=t.value;if(a.f=="date")chip()}
  else if(a.t){D()[a.t][+a.i][a.n]=t.value}
  save();
@@ -293,15 +367,29 @@ document.addEventListener("input",e=>{
 document.addEventListener("click",e=>{
  const a=e.target.dataset;
  if(a.tab){S.tab=a.tab;$("#msg").textContent="";save();render()}
+ if(a.project){const pr=projects()[a.project];if(pr){S.p={...pr,by:S.p.by};S.tab="Daily";save();render()}}
+ if(a.wrAdd){if(!Array.isArray(S.p.workRegister))S.p.workRegister=[];S.p.workRegister.push({});save();workRegister()}
+ if(a.wrDel!==undefined){S.p.workRegister.splice(+a.wrDel,1);save();workRegister()}
+ if(e.target.id=="wrCloud")saveWorkRegisterCloud();
  if(a.add){D()[a.add].push({});save();render()}
  if(a.del){const r=D()[a.del];r.splice(+a.i,1);if(!r.length)r.push({});save();render()}
 });
 $("#clr").onclick=()=>{if(confirm("Clear this "+S.tab+" report? (Project details stay.)")){S.d[S.tab]={};S.cur[S.tab]=null;PH=[{n:""}];save();render()}};
 
-document.addEventListener("change",e=>{const k=e.target.dataset.ph,ix=+e.target.dataset.i,f=e.target.files&&e.target.files[0];if(!k||!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);PH[ix][k]={url:c.toDataURL("image/jpeg",.7),w:c.width,h:c.height};save();render()};im.src=fr.result};fr.readAsDataURL(f)});
+document.addEventListener("change",e=>{if(e.target.id=="wrProject"&&e.target.value){const pr=projects()[e.target.value];if(pr){S.p={...pr,by:S.p.by};save();workRegister()}}});
+async function cloudPhotoBlob(blob){const {data:authData,error:authError}=await DB.auth.getUser();if(authError||!authData.user)throw new Error("Your secure session expired. Please sign in again.");const path=authData.user.id+"/"+Date.now()+"-"+crypto.randomUUID()+".jpg";const {error}=await DB.storage.from("pmc-report-photos").upload(path,blob,{contentType:"image/jpeg",upsert:false});if(error)throw error;return {path,url:await signedPhoto(path)}}
+async function ensureCloudPhotos(list){for(const w of list||[])for(const [k] of PHS){const im=w[k];if(im&&!im.path&&im.url){const blob=await (await fetch(im.url)).blob();const stored=await cloudPhotoBlob(blob);w[k]={...im,...stored}}}}
+async function preparePhotosForPdf(list){for(const w of list||[])for(const [k] of PHS){const im=w[k];if(im&&im.path&&im.url){const blob=await (await fetch(im.url)).blob();im.url=await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(blob)})}}}
+async function signedPhoto(path){const {data,error}=await DB.storage.from("pmc-report-photos").createSignedUrl(path,3600);if(error)throw error;return data.signedUrl}
+async function removeCloudPhoto(path){if(path&&DB)await DB.storage.from("pmc-report-photos").remove([path])}
+async function hydratePhotos(list){if(!DB||!USER)return;for(const w of list||[])for(const [k] of PHS){if(w[k]&&w[k].path){try{w[k].url=await signedPhoto(w[k].path)}catch(err){console.error("Photo preview unavailable",err)}}}}
+async function uploadReportPhoto(file,ix,k){if(!DB||!USER){alert("Please sign in before uploading report photos.");return}const status=$("#msg");status.textContent="Uploading photo to secure cloud storage…";try{const img=await new Promise((resolve,reject)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);resolve(im)};im.onerror=reject;im.src=u});const scale=Math.min(1,1600/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));if(!blob)throw new Error("Could not process this image");const stored=await cloudPhotoBlob(blob);if(!PH[ix])PH[ix]={n:""};const old=PH[ix][k]&&PH[ix][k].path;PH[ix][k]={...stored,w:canvas.width,h:canvas.height};render();status.textContent="Photo uploaded to cloud ✓"}catch(err){status.textContent="Photo upload failed: "+(err.message||"Please try again");alert("Photo was not added. "+(err.message||"Please try again"))}}
+document.addEventListener("change",e=>{const k=e.target.dataset.ph,ix=+e.target.dataset.i,file=e.target.files&&e.target.files[0];if(!k||!file)return;uploadReportPhoto(file,ix,k);e.target.value=""});
+document.addEventListener("change",e=>{const k=e.target.dataset.ph,ix=+e.target.dataset.i,file=e.target.files&&e.target.files[0];if(!k||!file)return;uploadReportPhoto(file,ix,k);e.target.value=""});
 function missing(){ return []; }
 async function gen(){
  const msg=$("#msg");msg.style.color="var(--warn)";msg.textContent="";
+ try{await ensureCloudPhotos(PH);await hydratePhotos(PH);await preparePhotosForPdf(PH)}catch(err){msg.textContent="Photo cloud upload failed: "+(err.message||"Please try again");return}
  const m=missing();
  if(m.length){msg.textContent="Please fill: "+m.join(", ");return}
  if(!window.jspdf){msg.textContent="PDF library failed to load. Check connection and reload.";return}
