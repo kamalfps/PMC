@@ -124,7 +124,7 @@ NCR:[...DET,
  {t:"Non-conformance details",k:"kv",f:[F("loc","Location / element"),F("cont","Raised against (architect)"),F("ref","Drawing / spec reference"),F("sev","Severity","sel",["Minor","Major","Critical"]),F("due","Corrective action deadline","date"),F("st","Status","sel",["Open","Closed"])]},
  A("desc","Description of non-conformance",1),A("act","Corrective / preventive action required",1),A("rem","Remarks")]
 };
-const PJ=[F("project","Project name"),F("client","Client"),F("contractor","Architect"),F("location","Location"),F("by","Prepared by (PMC engineer)"),F("start","Project start date","date"),F("deadline","Project deadline","date")];
+const PJ=[F("company","PMC company / organization"),F("project","Project name"),F("client","Client"),F("contractor","Architect"),F("location","Location"),F("by","Prepared by (PMC engineer)"),F("sign1","Signature 1 role (e.g. Site Engineer)"),F("sign2","Signature 2 role (e.g. Project Manager)"),F("sign3","Signature 3 role (e.g. Client / Consultant)"),F("start","Project start date","date"),F("deadline","Project deadline","date")];
 const $=s=>document.querySelector(s);
 let S={tab:"Daily",p:{},d:{},cur:{}};
 try{const x=localStorage.getItem("pmc-suite");if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
@@ -306,12 +306,13 @@ async function gen(){
  if(!window.jspdf){msg.textContent="PDF library failed to load. Check connection and reload.";return}
  saveRec();
  const R=RPT.find(r=>r[0]==S.tab),d=D(),p=S.p,W=210,{jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),ac=[194,65,12];
- doc.setFillColor(...ac);doc.rect(0,0,W,24,"F");doc.setTextColor(255);
- doc.setFont("helvetica","bold");doc.setFontSize(16);doc.text(R[1].toUpperCase(),14,11);
+ doc.setFillColor(...ac);doc.rect(0,0,W,27,"F");doc.setTextColor(255);
+ doc.setFont("helvetica","bold");doc.setFontSize(10);if((p.company||"").trim())doc.text(p.company,14,7);
+ doc.setFontSize(16);doc.text(R[1].toUpperCase(),14,14);
  doc.setFont("helvetica","normal");doc.setFontSize(10);
- if((p.project||"").trim())doc.text(p.project,14,19);
- if((d.repno||"").trim())doc.text("Report No: "+d.repno,W-14,11,{align:"right"});
- if((d.date||"").trim())doc.text("Date: "+fmt(d.date),W-14,19,{align:"right"});
+ if((p.project||"").trim())doc.text(p.project,14,21);
+ if((d.repno||"").trim())doc.text("Report No: "+d.repno,W-14,14,{align:"right"});
+ if((d.date||"").trim())doc.text("Date: "+fmt(d.date),W-14,21,{align:"right"});
  doc.setTextColor(0);
  const hd=t=>({content:t,styles:{fillColor:[240,240,240],fontStyle:"bold",cellWidth:34}});
  const n=left(),per=d.from&&d.to?fmt(d.from)+" to "+fmt(d.to):null;
@@ -321,7 +322,7 @@ async function gen(){
  addMeta("Start date",p.start?fmt(p.start):"");addMeta("Deadline",p.deadline?fmt(p.deadline)+(n!=null?`  (${n} days left)`:""):"");
  if(per)meta.push([hd("Period"),{content:per,colSpan:3}]);
  if(S.tab=="Daily"){addMeta("Weather",d.w?d.w+(d.temp?", "+d.temp+" °C":""):"");addMeta("Work lost (hrs)",d.wl)}
- if(meta.length)doc.autoTable({startY:30,theme:"grid",styles:{fontSize:9,cellPadding:2},body:meta});
+ if(meta.length)doc.autoTable({startY:33,theme:"grid",styles:{fontSize:9,cellPadding:2},body:meta});
  let y=doc.lastAutoTable?doc.lastAutoTable.finalY:30,num=0;
  const title=t=>{y=(doc.lastAutoTable?doc.lastAutoTable.finalY:y)+6;if(y>262){doc.addPage();y=16}num++;doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(...ac);doc.text(num+". "+t,14,y);doc.setTextColor(0);return y+2};
  const base={theme:"grid",styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:ac}};
@@ -344,7 +345,7 @@ async function gen(){
  });
  y=(doc.lastAutoTable?doc.lastAutoTable.finalY:y)+22;if(y>272){doc.addPage();y=40}
  doc.setFontSize(9);doc.setFont("helvetica","normal");[0,1,2].forEach(i=>doc.line(14+i*62,y,66+i*62,y));
- ["Site Engineer","Project Manager","Client / Consultant"].forEach((t,i)=>{doc.text(t,14+i*62,y+5);doc.text("(Sign & date)",14+i*62,y+9)});
+ [p.sign1||"Site Engineer",p.sign2||"Project Manager",p.sign3||"Client / Consultant"].forEach((t,i)=>{doc.text(t,14+i*62,y+5);doc.text("(Sign & date)",14+i*62,y+9)});
  const pg=doc.getNumberOfPages();
  for(let i=1;i<=pg;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(`${p.project||"Report"}  |  ${R[1]}  |  Page ${i} of ${pg}`,W/2,291,{align:"center"})}
  const name=(R[2]+"_"+(d.repno||"")+"_"+(p.project||"Project")).replace(/[^\w\-]+/g,"_")+".pdf";
