@@ -172,7 +172,7 @@ function fold(){
 }
 if(S.p.contractor=="Articates"||S.p.contractor=="Architect")S.p.contractor="";
 let H=[];try{H=JSON.parse(localStorage.getItem("pmc-hist")||"[]")}catch(e){}
-const saveH=()=>{try{localStorage.setItem("pmc-hist",JSON.stringify(H));return true}catch(e){return false}};
+const saveH=()=>{try{const compact=H.map(r=>({...r,ph:Array.isArray(r.ph)?r.ph.map(w=>{const o={n:w.n||""};PHS.forEach(([k])=>{if(w[k]&&w[k].path)o[k]={path:w[k].path,w:w[k].w||0,h:w[k].h||0}});return o}):[]}));localStorage.setItem("pmc-hist",JSON.stringify(compact));return true}catch(e){return false}};
 function photoRecord(w){const o={n:w.n||""};PHS.forEach(([k])=>{if(w[k]&&w[k].path)o[k]={path:w[k].path,w:w[k].w||0,h:w[k].h||0}});return o}
 function saveRec(){
  const id=S.cur[S.tab]||(S.cur[S.tab]=Date.now().toString(36));
@@ -320,15 +320,17 @@ document.addEventListener("click",e=>{
 });
 $("#clr").onclick=()=>{if(confirm("Clear this "+S.tab+" report? (Project details stay.)")){S.d[S.tab]={};S.cur[S.tab]=null;PH=[{n:""}];save();render()}};
 
+async function cloudPhotoBlob(blob){const {data:authData,error:authError}=await DB.auth.getUser();if(authError||!authData.user)throw new Error("Your secure session expired. Please sign in again.");const path=authData.user.id+"/"+Date.now()+"-"+crypto.randomUUID()+".jpg";const {error}=await DB.storage.from("pmc-report-photos").upload(path,blob,{contentType:"image/jpeg",upsert:false});if(error)throw error;return {path,url:await signedPhoto(path)}}
+async function ensureCloudPhotos(list){for(const w of list||[])for(const [k] of PHS){const im=w[k];if(im&&!im.path&&im.url){const blob=await (await fetch(im.url)).blob();const stored=await cloudPhotoBlob(blob);w[k]={...im,...stored}}}}
 async function signedPhoto(path){const {data,error}=await DB.storage.from("pmc-report-photos").createSignedUrl(path,3600);if(error)throw error;return data.signedUrl}
 async function removeCloudPhoto(path){if(path&&DB)await DB.storage.from("pmc-report-photos").remove([path])}
 async function hydratePhotos(list){if(!DB||!USER)return;for(const w of list||[])for(const [k] of PHS){if(w[k]&&w[k].path){try{w[k].url=await signedPhoto(w[k].path)}catch(err){console.error("Photo preview unavailable",err)}}}}
-async function uploadReportPhoto(file,ix,k){if(!DB||!USER){alert("Please sign in before uploading report photos.");return}const status=$("#msg");status.textContent="Uploading photo to secure cloud storage…";try{const img=await new Promise((resolve,reject)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);resolve(im)};im.onerror=reject;im.src=u});const scale=Math.min(1,1600/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));if(!blob)throw new Error("Could not process this image");const {data:authData,error:authError}=await DB.auth.getUser();if(authError||!authData.user)throw new Error("Your secure session expired. Please sign in again.");const path=authData.user.id+"/"+Date.now()+"-"+crypto.randomUUID()+".jpg";const {error}=await DB.storage.from("pmc-report-photos").upload(path,blob,{contentType:"image/jpeg",upsert:false});if(error)throw error;const url=await signedPhoto(path);if(!PH[ix])PH[ix]={n:""};const old=PH[ix][k]&&PH[ix][k].path;PH[ix][k]={path,url,w:canvas.width,h:canvas.height};if(old)await removeCloudPhoto(old);render();status.textContent="Photo uploaded to cloud ✓"}catch(err){status.textContent="Photo upload failed: "+(err.message||"Please try again");alert("Photo was not added. "+(err.message||"Please try again"))}}
+async function uploadReportPhoto(file,ix,k){if(!DB||!USER){alert("Please sign in before uploading report photos.");return}const status=$("#msg");status.textContent="Uploading photo to secure cloud storage…";try{const img=await new Promise((resolve,reject)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);resolve(im)};im.onerror=reject;im.src=u});const scale=Math.min(1,1600/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));if(!blob)throw new Error("Could not process this image");const stored=await cloudPhotoBlob(blob);if(!PH[ix])PH[ix]={n:""};const old=PH[ix][k]&&PH[ix][k].path;PH[ix][k]={...stored,w:canvas.width,h:canvas.height};if(old)await removeCloudPhoto(old);render();status.textContent="Photo uploaded to cloud ✓"}catch(err){status.textContent="Photo upload failed: "+(err.message||"Please try again");alert("Photo was not added. "+(err.message||"Please try again"))}}
 document.addEventListener("change",e=>{const k=e.target.dataset.ph,ix=+e.target.dataset.i,file=e.target.files&&e.target.files[0];if(!k||!file)return;uploadReportPhoto(file,ix,k);e.target.value=""});
 function missing(){ return []; }
 async function gen(){
  const msg=$("#msg");msg.style.color="var(--warn)";msg.textContent="";
- await hydratePhotos(PH);
+ await ensureCloudPhotos(PH);await hydratePhotos(PH);
  const m=missing();
  if(m.length){msg.textContent="Please fill: "+m.join(", ");return}
  if(!window.jspdf){msg.textContent="PDF library failed to load. Check connection and reload.";return}
@@ -384,7 +386,7 @@ async function gen(){
  }catch(err){msg.textContent=err&&err.code=="declined"?"Download cancelled.":"Could not save PDF ("+((err&&err.code)||"error")+").";}
 }
 $("#gen").onclick=gen;
-$("#sv").onclick=()=>{const m=$("#msg"),r=saveRec();m.style.color=r?"var(--mut)":"var(--warn)";m.textContent=r==1?"Saved to History ✓":r==2?"Saved without photos (browser storage nearly full).":"Storage full. Delete old reports or export a backup."};
+$("#sv").onclick=async()=>{const m=$("#msg");try{await ensureCloudPhotos(PH);const r=saveRec();m.style.color=r?"var(--mut)":"var(--warn)";m.textContent=r==1?"Saved to History ✓":r==2?"Saved without photos (browser storage nearly full).":"Storage full. Delete old reports or export a backup."}catch(err){m.style.color="var(--warn)";m.textContent="Could not upload report photos: "+(err.message||"Please try again")}};
 // Direct unlock removed: only a verified Supabase session can open the app.
 
 
