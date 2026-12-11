@@ -54,7 +54,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ac);font-size:14px}details[op
 <h1>PMC Report Generator</h1>
 <p style="margin:0 0 10px;color:var(--mut);font-size:13px">1. Pick a report · 2. Fill any fields you want · 3. Tap Generate PDF</p>
 <div id="who" style="font-size:13px;color:var(--mut);margin-bottom:4px"></div>
-<div id="dbs" style="font-size:13px;margin-bottom:8px;color:var(--mut)">Database status: no save yet</div>
+<div id="dbs" style="font-size:13px;margin-bottom:4px;color:var(--mut)">Cloud status: not connected</div><div id="draftStatus" style="font-size:12px;margin-bottom:8px;color:var(--mut)">Draft auto-save is on for this browser</div>
 <div class="tabs" id="tabs"></div>
 <div id="proj"></div>
 <div id="form"></div>
@@ -90,7 +90,7 @@ const MAT=[["Cement","Bags"],["Steel","kg/MT"],["Sand","m³"],["Aggregate","m³"
 const QC=["Slump Test","Cube Casting","Reinforcement Inspection","Formwork Inspection"].map(i=>({i}));
 const PHS=[["b","Before work"],["d","During work"],["c","Completed work"]];let PH=[{n:""}];
 const ph2=p=>Array.isArray(p)&&p.length?JSON.parse(JSON.stringify(p)):(p&&!Array.isArray(p)&&Object.keys(p).length?[{n:"Photos",...JSON.parse(JSON.stringify(p))}]:[{n:""}]);
-function PHHTML(s){return `<section><h2>${s.t} (not saved after closing the page)</h2><div class="rows">${PH.map((w,i)=>`<div class="row" style="display:block"><div style="display:flex;gap:6px;align-items:end"><div style="flex:1"><label>Work name (e.g. Flooring, Cleaning)</label><input value="${esc(w.n)}" data-pn="${i}"></div><button class="del" data-pdel="${i}" aria-label="Remove work photos">✕</button></div><div class="g" style="margin-top:8px">${PHS.map(([k,l])=>`<div><label>${l}</label><input type="file" accept="image/*" data-ph="${k}" data-i="${i}">${w[k]?`<img src="${w[k].url}" alt="${l}" style="width:100%;margin-top:6px;border-radius:6px">`:""}</div>`).join("")}</div></div>`).join("")}</div><button class="add" data-padd="1">+ Add work photos</button></section>`}
+function PHHTML(s){return `<section><h2>${s.t} (saved with the report)</h2><div class="rows">${PH.map((w,i)=>`<div class="row" style="display:block"><div style="display:flex;gap:6px;align-items:end"><div style="flex:1"><label>Work name (e.g. Flooring, Cleaning)</label><input value="${esc(w.n)}" data-pn="${i}"></div><button class="del" data-pdel="${i}" aria-label="Remove work photos">✕</button></div><div class="g" style="margin-top:8px">${PHS.map(([k,l])=>`<div><label>${l}</label><input type="file" accept="image/*" data-ph="${k}" data-i="${i}">${w[k]?`<img src="${w[k].url}" alt="${l}" style="width:100%;margin-top:6px;border-radius:6px">`:""}</div>`).join("")}</div></div>`).join("")}</div><button class="add" data-padd="1">+ Add work photos</button></section>`}
 function PDFPH(s,doc,title){
  const ws=PH.filter(w=>PHS.some(x=>w[x[0]]));if(!ws.length)return;
  const bw=58,bh=44;let y0=title(s.t);
@@ -127,8 +127,8 @@ NCR:[...DET,
 const PJ=[F("project","Project name"),F("client","Client"),F("contractor","Architect"),F("location","Location"),F("by","Prepared by (PMC engineer)"),F("start","Project start date","date"),F("deadline","Project deadline","date")];
 const $=s=>document.querySelector(s);
 let S={tab:"Daily",p:{},d:{},cur:{}};
-try{const x=localStorage.getItem("pmc-suite");if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
-const save=()=>{try{localStorage.setItem("pmc-suite",JSON.stringify(S))}catch(e){}};
+try{const x=localStorage.getItem("pmc-suite");if(x)S=Object.assign(S,JSON.parse(x));if(Array.isArray(S._photos))PH=S._photos}catch(e){}
+const save=()=>{try{S._photos=PH;localStorage.setItem("pmc-suite",JSON.stringify(S));const st=$("#draftStatus");if(st)st.textContent="Draft auto-saved on this device"}catch(e){const st=$("#draftStatus");if(st)st.textContent="Draft could not be saved locally — browser storage may be full"}};
 const esc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
 const D=()=>S.d[S.tab]||(S.d[S.tab]={});
 function inp(f,attr,v){
@@ -184,7 +184,7 @@ function saveRec(){
  rec.ph=[];if(saveH()){save();return 2}
  H=old;return 0}
 let started=false;
-function gate(s){const u=s&&s.user?"PMC Access":null;if(started&&u===USER)return;started=true;USER=u;document.body.classList.toggle("locked",!u);$("#who").innerHTML=u?'Secure PMC session · <button id="so" style="padding:3px 10px">Sign out</button>':"";if(u){$("#dbs").textContent="Database connected";loadH().then(()=>{if(S.tab=="History")renderHist()});render()}}
+function gate(s){const u=s&&s.user?"PMC Access":null;if(started&&u===USER)return;started=true;USER=u;document.body.classList.toggle("locked",!u);$("#who").innerHTML=u?'Secure PMC session · <button id="so" style="padding:3px 10px">Sign out</button>':"";if(u){$("#dbs").textContent="Cloud connected · press Save to sync report and photos";loadH().then(()=>{if(S.tab=="History")renderHist()});render()}}
 async function loadH(){const r=await DB.from("reports").select("*").order("ts",{ascending:false});if(!r.error){H=r.data||[];saveH()}else{const m=$("#msg");m.style.color="var(--warn)";m.textContent="Database error: "+r.error.message}}
 function cloud(rec){if(!DB)return;DB.from("reports").upsert(rec).then(r=>{const m=$("#dbs");m.style.color=r.error?"var(--warn)":"var(--mut)";m.textContent=r.error?"⚠ Database save FAILED: "+r.error.message:"✓ Saved to database at "+new Date().toLocaleTimeString("en-GB");toast(m.textContent,!!r.error)})}
 let LG=[];try{LG=JSON.parse(localStorage.getItem("pmc-log")||"[]")}catch(e){}
@@ -297,7 +297,7 @@ document.addEventListener("click",e=>{
 });
 $("#clr").onclick=()=>{if(confirm("Clear this "+S.tab+" report? (Project details stay.)")){S.d[S.tab]={};S.cur[S.tab]=null;PH=[{n:""}];save();render()}};
 
-document.addEventListener("change",e=>{const k=e.target.dataset.ph,ix=+e.target.dataset.i,f=e.target.files&&e.target.files[0];if(!k||!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);PH[ix][k]={url:c.toDataURL("image/jpeg",.7),w:c.width,h:c.height};render()};im.src=fr.result};fr.readAsDataURL(f)});
+document.addEventListener("change",e=>{const k=e.target.dataset.ph,ix=+e.target.dataset.i,f=e.target.files&&e.target.files[0];if(!k||!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);PH[ix][k]={url:c.toDataURL("image/jpeg",.7),w:c.width,h:c.height};save();render()};im.src=fr.result};fr.readAsDataURL(f)});
 function missing(){ return []; }
 async function gen(){
  const msg=$("#msg");msg.style.color="var(--warn)";msg.textContent="";
@@ -333,7 +333,7 @@ async function gen(){
    const f=s.f.filter(x=>d[x[0]]!==undefined&&d[x[0]]!==null&&String(d[x[0]]).trim()!=="");if(!f.length)return;
    const b=[];for(let i=0;i<f.length;i+=2){const r=[];[f[i],f[i+1]].forEach(x=>{if(x){r.push(hd(x[1]));r.push(x[2]=="date"?fmt(d[x[0]]):(d[x[0]]||(x[2]=="sel"?x[3][0]:"")))}else r.push("","")});b.push(r)}
    doc.autoTable({...base,startY:title(s.t),body:b});return}
-  const rows=(d[s.id]||[]).filter(r=>s.c.some(c=>(r[c[0]]||"").trim()&&!(r._p||[]).includes(c[0])));
+  const rows=(d[s.id]||[]).filter(r=>s.c.some(c=>String(r[c[0]]??"").trim()!==""&&!(r._p||[]).includes(c[0])));
   if(!rows.length)return;
   const cols=s.c.filter(c=>rows.some(r=>r[c[0]]!==undefined&&r[c[0]]!==null&&String(r[c[0]]).trim()!==""));
   if(!cols.length)return;
