@@ -124,7 +124,7 @@ NCR:[...DET,
  {t:"Non-conformance details",k:"kv",f:[F("loc","Location / element"),F("cont","Raised against (architect)"),F("ref","Drawing / spec reference"),F("sev","Severity","sel",["Minor","Major","Critical"]),F("due","Corrective action deadline","date"),F("st","Status","sel",["Open","Closed"])]},
  A("desc","Description of non-conformance",1),A("act","Corrective / preventive action required",1),A("rem","Remarks")]
 };
-const PJ=[F("project","Project name"),F("client","Client"),F("contractor","Architect"),F("location","Location"),F("by","Prepared by (PMC engineer)"),F("start","Project start date","date"),F("deadline","Project deadline","date")];
+const PJ=[F("company","PMC company / organization"),F("project","Project name"),F("client","Client"),F("contractor","Architect"),F("location","Location"),F("by","Prepared by (PMC engineer)"),F("sign1","Signature 1 role (e.g. Site Engineer)"),F("sign2","Signature 2 role (e.g. Project Manager)"),F("sign3","Signature 3 role (e.g. Client / Consultant)"),F("start","Project start date","date"),F("deadline","Project deadline","date")];
 const $=s=>document.querySelector(s);
 let S={tab:"Daily",p:{},d:{},cur:{}};
 try{const x=localStorage.getItem("pmc-suite");if(x)S=Object.assign(S,JSON.parse(x));if(Array.isArray(S._photos))PH=S._photos}catch(e){}
@@ -140,7 +140,7 @@ function left(){const d=S.p.deadline;if(!d)return null;const r=D().date||new Dat
 function chip(){const n=left();$("#dl").textContent=n==null?"Days to deadline: – (set deadline)":"Days to deadline: "+n;}
 function render(){
  $("#tabs").innerHTML=[...RPT,["History"]].map(r=>`<button data-tab="${r[0]}" class="${r[0]==S.tab?"on":""}">${r[0]}</button>`).join("");
- $("#proj").innerHTML=`<section><h2>Project details (shared by all reports)</h2><div class="g">${PJ.map(f=>`<div class="${f[0]=="deadline"?"req":""}"><label>${f[1]}</label>${inp(f,`data-p="${f[0]}"`,S.p[f[0]])}</div>`).join("")}</div><div class="chip" id="dl"></div></section>`;
+ $("#proj").innerHTML=`<section><h2>Project details (shared by all reports)</h2><div class="g">${PJ.map(f=>`<div class="${f[0]=="deadline"?"req":""}"><label>${f[1]}</label>${inp(f,`data-p="${f[0]}"`,S.p[f[0]])}</div>`).join("")}<div><label>Letterhead logo / photo (optional)</label><input type="file" accept="image/*" data-logo><small>PNG or JPG. Used in generated PDF letterhead.</small>${S.p.logo?`<img src="${S.p.logo}" alt="Letterhead logo preview" style="display:block;max-width:150px;max-height:80px;object-fit:contain;margin-top:8px"> <button type="button" data-logo-remove>Remove logo</button>`:""}</div></div><div class="chip" id="dl"></div></section>`;
  const d=D();
  $("#form").innerHTML=CFG[S.tab].map(s=>{
   if(s.k=="kv")return `<section><h2>${s.t}</h2><div class="g">${s.f.map(f=>`<div><label>${f[1]}</label>${inp(f,`data-f="${f[0]}"`,d[f[0]])}</div>`).join("")}</div></section>`;
@@ -272,6 +272,7 @@ document.addEventListener("click",e=>{
  if(a.open||a.copy){const r=H.find(x=>x.id==(a.open||a.copy));if(!r)return;S.tab=r.type;S.p={...r.p};S.d[r.type]=JSON.parse(JSON.stringify(r.d));PH=ph2(r.ph);if(a.copy){S.cur[r.type]=null;delete S.d[r.type].repno}else S.cur[r.type]=r.id;save();render()}
  if(a.rm&&confirm("Delete this saved report?")){const r0=H.find(x=>x.id==a.rm);if(r0)logAct("deleted",r0);if(DB)DB.from("reports").delete().eq("id",a.rm).then(r=>{if(r.error)alert("Could not delete: "+r.error.message)});H=H.filter(x=>x.id!=a.rm);saveH();renderHist()}
  if(a.padd){PH.push({n:""});render()}
+ if(a.logoRemove){delete S.p.logo;save();render()}
  if(a.pdel!==undefined){PH.splice(+a.pdel,1);if(!PH.length)PH.push({n:""});render()}
  
  if(t.id=="so"&&DB){DB.auth.signOut()}
@@ -281,7 +282,7 @@ document.addEventListener("click",e=>{
  if(a.restore){const e=LG.find(x=>x.id==a.restore);if(e&&e.snap&&!H.some(x=>x.id==e.rid)){H.unshift(e.snap);saveH();cloud(e.snap);logAct("restored",e.snap,"Restored (photos are not restored)")}renderHist()}
  if(t.id=="ex")saveBlob(new Blob([JSON.stringify(H)],{type:"application/json"}),"pmc-reports-backup.json");
 });
-document.addEventListener("change",e=>{if(e.target.id!="im"||!e.target.files[0])return;const fr=new FileReader();fr.onload=()=>{try{JSON.parse(fr.result).forEach(r=>{if(r&&r.id&&!H.some(x=>x.id==r.id))H.push(r)});H.sort((a,b)=>b.ts-a.ts);saveH();renderHist()}catch(err){alert("Invalid backup file")}};fr.readAsText(e.target.files[0])});
+document.addEventListener("change",e=>{if(e.target.dataset.logo!==undefined&&e.target.files&&e.target.files[0]){const file=e.target.files[0];if(!file.type.startsWith("image/")){toast("Choose an image file",true);return}const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),scale=Math.min(1,500/Math.max(im.width,im.height));c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext("2d").drawImage(im,0,0,c.width,c.height);S.p.logo=c.toDataURL("image/jpeg",.82);save();render();toast("Letterhead logo saved on this browser")};im.onerror=()=>toast("Could not read that image",true);im.src=fr.result};fr.readAsDataURL(file);return}if(e.target.id!="im"||!e.target.files[0])return;const fr=new FileReader();fr.onload=()=>{try{JSON.parse(fr.result).forEach(r=>{if(r&&r.id&&!H.some(x=>x.id==r.id))H.push(r)});H.sort((a,b)=>b.ts-a.ts);saveH();renderHist()}catch(err){alert("Invalid backup file")}};fr.readAsText(e.target.files[0])});
 document.addEventListener("input",e=>{
  const t=e.target,a=t.dataset;
  if(a.p!==undefined){S.p[a.p]=t.value;chip()}
@@ -306,12 +307,13 @@ async function gen(){
  if(!window.jspdf){msg.textContent="PDF library failed to load. Check connection and reload.";return}
  saveRec();
  const R=RPT.find(r=>r[0]==S.tab),d=D(),p=S.p,W=210,{jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),ac=[194,65,12];
- doc.setFillColor(...ac);doc.rect(0,0,W,24,"F");doc.setTextColor(255);
- doc.setFont("helvetica","bold");doc.setFontSize(16);doc.text(R[1].toUpperCase(),14,11);
+ doc.setFillColor(...ac);doc.rect(0,0,W,27,"F");if(p.logo){try{const fmtLogo=p.logo.startsWith("data:image/png")?"PNG":"JPEG";doc.addImage(p.logo,fmtLogo, W-42,2,26,22,"pmc-logo","FAST")}catch(e){console.warn("Letterhead logo could not be added",e)}}doc.setTextColor(255);
+ doc.setFont("helvetica","bold");doc.setFontSize(10);if((p.company||"").trim())doc.text(p.company,14,7);
+ doc.setFontSize(16);doc.text(R[1].toUpperCase(),14,14);
  doc.setFont("helvetica","normal");doc.setFontSize(10);
- if((p.project||"").trim())doc.text(p.project,14,19);
- if((d.repno||"").trim())doc.text("Report No: "+d.repno,W-14,11,{align:"right"});
- if((d.date||"").trim())doc.text("Date: "+fmt(d.date),W-14,19,{align:"right"});
+ if((p.project||"").trim())doc.text(p.project,14,21);
+ if((d.repno||"").trim())doc.text("Report No: "+d.repno,W-14,14,{align:"right"});
+ if((d.date||"").trim())doc.text("Date: "+fmt(d.date),W-14,21,{align:"right"});
  doc.setTextColor(0);
  const hd=t=>({content:t,styles:{fillColor:[240,240,240],fontStyle:"bold",cellWidth:34}});
  const n=left(),per=d.from&&d.to?fmt(d.from)+" to "+fmt(d.to):null;
@@ -321,7 +323,7 @@ async function gen(){
  addMeta("Start date",p.start?fmt(p.start):"");addMeta("Deadline",p.deadline?fmt(p.deadline)+(n!=null?`  (${n} days left)`:""):"");
  if(per)meta.push([hd("Period"),{content:per,colSpan:3}]);
  if(S.tab=="Daily"){addMeta("Weather",d.w?d.w+(d.temp?", "+d.temp+" °C":""):"");addMeta("Work lost (hrs)",d.wl)}
- if(meta.length)doc.autoTable({startY:30,theme:"grid",styles:{fontSize:9,cellPadding:2},body:meta});
+ if(meta.length)doc.autoTable({startY:33,theme:"grid",styles:{fontSize:9,cellPadding:2},body:meta});
  let y=doc.lastAutoTable?doc.lastAutoTable.finalY:30,num=0;
  const title=t=>{y=(doc.lastAutoTable?doc.lastAutoTable.finalY:y)+6;if(y>262){doc.addPage();y=16}num++;doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(...ac);doc.text(num+". "+t,14,y);doc.setTextColor(0);return y+2};
  const base={theme:"grid",styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:ac}};
@@ -344,7 +346,7 @@ async function gen(){
  });
  y=(doc.lastAutoTable?doc.lastAutoTable.finalY:y)+22;if(y>272){doc.addPage();y=40}
  doc.setFontSize(9);doc.setFont("helvetica","normal");[0,1,2].forEach(i=>doc.line(14+i*62,y,66+i*62,y));
- ["Site Engineer","Project Manager","Client / Consultant"].forEach((t,i)=>{doc.text(t,14+i*62,y+5);doc.text("(Sign & date)",14+i*62,y+9)});
+ [p.sign1||"Site Engineer",p.sign2||"Project Manager",p.sign3||"Client / Consultant"].forEach((t,i)=>{doc.text(t,14+i*62,y+5);doc.text("(Sign & date)",14+i*62,y+9)});
  const pg=doc.getNumberOfPages();
  for(let i=1;i<=pg;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(`${p.project||"Report"}  |  ${R[1]}  |  Page ${i} of ${pg}`,W/2,291,{align:"center"})}
  const name=(R[2]+"_"+(d.repno||"")+"_"+(p.project||"Project")).replace(/[^\w\-]+/g,"_")+".pdf";
