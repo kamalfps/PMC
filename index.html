@@ -34,6 +34,7 @@ button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--bd);
 .go{background:var(--ac);color:var(--acx);border:0;font-weight:600;padding:11px 22px;flex:1;max-width:360px}
 .note{font-size:13px;color:var(--warn);min-height:18px}
 .chip{display:inline-block;background:var(--bg);border:1px solid var(--bd);border-radius:20px;padding:2px 10px;font-size:13px;margin-top:8px}
+.wrrow{border:1px solid var(--bd);border-radius:9px;padding:10px;margin:9px 0}.wrrow .g{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.wrhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #thb{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:10px;z-index:25;width:38px;height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1}
 #thp{position:fixed;top:calc(52px + env(safe-area-inset-top,0px));right:10px;z-index:25;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;display:none;width:230px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #thp .dots{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
@@ -139,7 +140,7 @@ function fmt(d){if(!d)return"-";const x=new Date(d);return isNaN(x)?d:x.toLocale
 function left(){const d=S.p.deadline;if(!d)return null;const r=D().date||new Date().toISOString().slice(0,10);return Math.round((new Date(d)-new Date(r))/864e5)}
 function chip(){const n=left();$("#dl").textContent=n==null?"Days to deadline: – (set deadline)":"Days to deadline: "+n;}
 function render(){
- $("#tabs").innerHTML=[...RPT,["History"]].map(r=>`<button data-tab="${r[0]}" class="${r[0]==S.tab?"on":""}">${r[0]}</button>`).join("");
+ $("#tabs").innerHTML=[...RPT,["Work Register"],["History"]].map(r=>`<button data-tab="${r[0]}" class="${r[0]==S.tab?"on":""}">${r[0]}</button>`).join("");
  $("#proj").innerHTML=`<section><h2>Project details (shared by all reports)</h2><div class="g">${PJ.map(f=>`<div class="${f[0]=="deadline"?"req":""}"><label>${f[1]}</label>${inp(f,`data-p="${f[0]}"`,S.p[f[0]])}</div>`).join("")}</div><div class="chip" id="dl"></div></section>`;
  const d=D();
  $("#form").innerHTML=CFG[S.tab].map(s=>{
@@ -197,7 +198,7 @@ function logAct(action,rec,note){
  if(DB)DB.from("report_logs").insert(e).then(r=>{if(r.error){const m=$("#msg");m.style.color="var(--warn)";m.textContent="Log save failed: "+r.error.message}})}
 async function loadLog(){const r=await DB.from("report_logs").select("*").order("ts",{ascending:false}).limit(500);if(!r.error){LG=r.data||[];try{localStorage.setItem("pmc-log",JSON.stringify(LG))}catch(x){}}}
 function renderLog(){
- $("#tabs").innerHTML=[...RPT,["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
+ $("#tabs").innerHTML=[...RPT,["Work Register"],["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
  $("#proj").innerHTML="";
  const ic={created:"🟢 Created",edited:"🟡 Edited",deleted:"🔴 Deleted",restored:"🔵 Restored"};
  $("#form").innerHTML='<section><div class="rows">'+(LG.map(e=>'<div class="row" style="display:flex;flex-wrap:wrap;align-items:center"><div style="flex:1 1 220px"><b>'+(ic[e.action]||e.action)+'</b> · '+esc(e.type)+' '+esc(e.repno)+'<br><span style="color:var(--mut);font-size:13px">'+esc(e.project||"No project")+' · by '+esc(e.by_name||"unknown")+' · '+new Date(e.ts).toLocaleString("en-GB")+(e.note?'<br>'+esc(e.note):'')+'</span></div>'+(e.action=="deleted"&&e.snap&&!H.some(x=>x.id==e.rid)?'<button data-restore="'+e.id+'">Restore</button>':'')+'</div>').join("")||'<p style="color:var(--mut)">No activity yet. Creating, editing and deleting reports will be recorded here.</p>')+'</div></section>';
@@ -258,14 +259,30 @@ function buildWeekly(){
  const last=ds[ds.length-1].d;d.next=(last.nx||[]).filter(r=>r.a).map(r=>"- "+r.a+(r.t?" ("+r.t+")":"")).join("\n");
  save();render();toast("Built from "+ds.length+" Daily report(s). Please review and add your initiative.")}
 function saveBlob(b,n){const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove()}
+function workRegister(){
+ const rows=Array.isArray(S.p.workRegister)?S.p.workRegister:[];
+ $("#proj").innerHTML='<section><h2>Project selection</h2><label>Select project</label><select id="wrProject"><option value="">'+(S.p.project?'Current: '+esc(S.p.project):'Choose a project in Project details first')+'</option>'+Object.keys(projects()).map(n=>'<option>'+esc(n)+'</option>').join("")+'</select><p style="color:var(--mut);font-size:12px">The register belongs to the selected project. Choose a saved project to load its register.</p></section>';
+ $("#form").innerHTML='<section><div class="wrhead"><div><h2 style="margin-bottom:3px">Project Work Register</h2><span style="color:var(--mut);font-size:12px">Track BOQ items, quantities, ownership, dates and progress.</span></div><button class="add" data-wr-add="1">+ Add work item</button></div><div id="wrRows">'+(rows.length?rows.map((r,i)=>'<div class="wrrow"><div class="wrhead"><b>Work item '+(i+1)+'</b><button class="del" data-wr-del="'+i+'">Remove</button></div><div class="g">'+[['code','Work ID'],['desc','Work description'],['loc','Location / floor'],['qty','BOQ quantity'],['unit','Unit'],['start','Planned start'],['finish','Target finish'],['owner','Responsible person'],['status','Status'],['progress','Progress %'],['actual','Executed quantity'],['remarks','Remarks']].map(([k,l])=>'<div><label>'+l+'</label><input data-wr="'+k+'" data-i="'+i+'" value="'+esc(r[k]||'')+'" '+(k=='start'||k=='finish'?'type="date"':k=='progress'?'type="number" min="0" max="100"':k=='qty'||k=='actual'?'type="number" min="0"':'')+'></div>').join("")+'</div></div>').join(""):'<p style="color:var(--mut);padding:10px">No work items yet. Tap “Add work item” to start the register.</p>')+'</div><div class="wrhead"><span style="color:var(--mut);font-size:12px" id="wrStatus">Changes save automatically on this device.</span><button class="go" id="wrCloud" style="flex:none">Save register to cloud</button></div></section>';
+}
+async function saveWorkRegisterCloud(){
+ const project=(S.p.project||"").trim(),m=$("#wrStatus");
+ if(!project){m.textContent="Enter a project name in Project details first.";return}
+ if(!DB||!USER){m.textContent="Cloud connection unavailable. Register is saved on this device.";return}
+ const matching=H.filter(r=>(r.p&&r.p.project||"").trim()==project);
+ if(!matching.length){m.textContent="Save at least one report for this project first. Register is saved locally for now.";return}
+ const updated=matching.map(r=>({...r,p:{...(r.p||{}),workRegister:clone(S.p.workRegister||[])}}));
+ for(const r of updated){const {error}=await DB.from("reports").update({p:r.p}).eq("id",r.id);if(error){m.textContent="Cloud save failed: "+error.message;return}}
+ updated.forEach(r=>{const i=H.findIndex(x=>x.id==r.id);if(i>=0)H[i]=r});
+ saveH();m.textContent="Register saved to cloud ✓";
+}
 function renderHist(){
- $("#tabs").innerHTML=[...RPT,["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
+ $("#tabs").innerHTML=[...RPT,["Work Register"],["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
  $("#proj").innerHTML="";
  const q=(S.q||"").toLowerCase();
  const L=H.filter(r=>(!S.pf||(r.p.project||"")==S.pf)&&(!q||(r.type+" "+(r.p.project||"")+" "+(r.d.repno||"")+" "+(r.d.date||"")).toLowerCase().includes(q)));
  $("#form").innerHTML='<section><input id="hq" placeholder="Search project, report no., type…" value="'+esc(S.q||"")+'"><div class="rows" style="margin-top:10px">'+(L.map(r=>'<div class="row" style="display:flex;flex-wrap:wrap;align-items:center"><div style="flex:1 1 220px"><b>'+r.type+' '+esc(r.d.repno||"")+'</b><br><span style="color:var(--mut);font-size:13px">'+esc(r.p.project||"No project")+' · '+fmt(r.d.date)+(r.author?' · created by '+esc(r.author):'')+(r.edited_by&&r.edited_by!=r.author?' · last edit by '+esc(r.edited_by):'')+' · saved '+new Date(r.ts).toLocaleString("en-GB")+'</span></div><button data-open="'+r.id+'">Open</button><button data-copy="'+r.id+'">Copy</button><button class="del" data-rm="'+r.id+'">✕</button></div>').join("")||'<p style="color:var(--mut)">No saved reports yet. Fill a report and tap Save or Generate PDF.</p>')+'</div></section><section><h2>Backup</h2><p style="color:var(--mut);font-size:13px;margin-top:0">Reports are saved in this browser only. Export a backup to keep them safe or move them to another device.</p><button id="ex">Export backup</button> <label style="margin-top:10px">Import backup file</label><input type="file" id="im" accept=".json"></section>';
 }
-const _r=render;render=function(){$(".bar").style.display=S.tab=="History"?"none":"flex";if(S.tab=="History"){renderHist();if(DB)Promise.all([loadH(),loadLog()]).then(()=>{if(S.tab=="History")renderHist()});return}_r();fold();extras()};
+const _r=render;render=function(){$(".bar").style.display=(S.tab=="History"||S.tab=="Work Register")?"none":"flex";if(S.tab=="Work Register"){workRegister();return}if(S.tab=="History"){renderHist();if(DB)Promise.all([loadH(),loadLog()]).then(()=>{if(S.tab=="History")renderHist()});return}_r();fold();extras()};
 document.addEventListener("input",e=>{if(e.target.dataset.pn!==undefined)PH[+e.target.dataset.pn].n=e.target.value;if(e.target.id=="hq"){S.q=e.target.value;renderHist();const h=$("#hq");h.focus();h.setSelectionRange(1e3,1e3)}});
 document.addEventListener("click",e=>{
  const t=e.target,a=t.dataset;
@@ -284,7 +301,8 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{if(e.target.id!="im"||!e.target.files[0])return;const fr=new FileReader();fr.onload=()=>{try{JSON.parse(fr.result).forEach(r=>{if(r&&r.id&&!H.some(x=>x.id==r.id))H.push(r)});H.sort((a,b)=>b.ts-a.ts);saveH();renderHist()}catch(err){alert("Invalid backup file")}};fr.readAsText(e.target.files[0])});
 document.addEventListener("input",e=>{
  const t=e.target,a=t.dataset;
- if(a.p!==undefined){S.p[a.p]=t.value;chip()}
+ if(a.wr!==undefined){if(!Array.isArray(S.p.workRegister))S.p.workRegister=[];if(!S.p.workRegister[+a.i])S.p.workRegister[+a.i]={};S.p.workRegister[+a.i][a.wr]=t.value;$("#wrStatus").textContent="Unsaved changes · automatically saved on this device.";}
+ else if(a.p!==undefined){S.p[a.p]=t.value;chip()}
  else if(a.f!==undefined){D()[a.f]=t.value;if(a.f=="date")chip()}
  else if(a.t){D()[a.t][+a.i][a.n]=t.value}
  save();
@@ -292,6 +310,9 @@ document.addEventListener("input",e=>{
 document.addEventListener("click",e=>{
  const a=e.target.dataset;
  if(a.tab){S.tab=a.tab;$("#msg").textContent="";save();render()}
+ if(a.wrAdd){if(!Array.isArray(S.p.workRegister))S.p.workRegister=[];S.p.workRegister.push({});save();workRegister()}
+ if(a.wrDel!==undefined){S.p.workRegister.splice(+a.wrDel,1);save();workRegister()}
+ if(t.id=="wrCloud")saveWorkRegisterCloud();
  if(a.add){D()[a.add].push({});save();render()}
  if(a.del){const r=D()[a.del];r.splice(+a.i,1);if(!r.length)r.push({});save();render()}
 });
