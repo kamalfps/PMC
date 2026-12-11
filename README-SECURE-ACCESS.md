@@ -54,3 +54,10 @@ Test both codes, an incorrect code, rate limiting, cloud report save/reload, act
 ## Security limitations
 
 The two four-digit codes are shared convenience credentials, not individual staff identities. Everyone who unlocks the app shares the same Supabase Auth identity, so logs cannot attribute actions to an individual engineer or distinguish which code was used. Four-digit codes have limited entropy; rate limiting reduces guessing but is not equivalent to individual accounts and MFA. Keep company-sensitive records in the app only after the PMC administrator approves this access model.
+
+
+## Draft saving and report photographs
+
+The form auto-saves its current fields and selected Daily report photographs in this browser while you work. This protects an unfinished draft on the same browser/device; it is not a cross-device cloud draft. Press **Save** to sync the report and its resized photographs to the Supabase `reports` table. Open a saved report from History to retrieve its saved photographs. Browser storage can still be cleared by the browser or device, so save important reports to the cloud and export periodic backups.
+
+PDF table handling also treats numeric zero values safely and omits truly empty rows/columns.
