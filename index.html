@@ -322,6 +322,7 @@ $("#clr").onclick=()=>{if(confirm("Clear this "+S.tab+" report? (Project details
 
 async function cloudPhotoBlob(blob){const {data:authData,error:authError}=await DB.auth.getUser();if(authError||!authData.user)throw new Error("Your secure session expired. Please sign in again.");const path=authData.user.id+"/"+Date.now()+"-"+crypto.randomUUID()+".jpg";const {error}=await DB.storage.from("pmc-report-photos").upload(path,blob,{contentType:"image/jpeg",upsert:false});if(error)throw error;return {path,url:await signedPhoto(path)}}
 async function ensureCloudPhotos(list){for(const w of list||[])for(const [k] of PHS){const im=w[k];if(im&&!im.path&&im.url){const blob=await (await fetch(im.url)).blob();const stored=await cloudPhotoBlob(blob);w[k]={...im,...stored}}}}
+async function preparePhotosForPdf(list){for(const w of list||[])for(const [k] of PHS){const im=w[k];if(im&&im.path&&im.url){const blob=await (await fetch(im.url)).blob();im.url=await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(blob)})}}}
 async function signedPhoto(path){const {data,error}=await DB.storage.from("pmc-report-photos").createSignedUrl(path,3600);if(error)throw error;return data.signedUrl}
 async function removeCloudPhoto(path){if(path&&DB)await DB.storage.from("pmc-report-photos").remove([path])}
 async function hydratePhotos(list){if(!DB||!USER)return;for(const w of list||[])for(const [k] of PHS){if(w[k]&&w[k].path){try{w[k].url=await signedPhoto(w[k].path)}catch(err){console.error("Photo preview unavailable",err)}}}}
@@ -330,7 +331,7 @@ document.addEventListener("change",e=>{const k=e.target.dataset.ph,ix=+e.target.
 function missing(){ return []; }
 async function gen(){
  const msg=$("#msg");msg.style.color="var(--warn)";msg.textContent="";
- await ensureCloudPhotos(PH);await hydratePhotos(PH);
+ try{await ensureCloudPhotos(PH);await hydratePhotos(PH);await preparePhotosForPdf(PH)}catch(err){msg.textContent="Photo cloud upload failed: "+(err.message||"Please try again");return}
  const m=missing();
  if(m.length){msg.textContent="Please fill: "+m.join(", ");return}
  if(!window.jspdf){msg.textContent="PDF library failed to load. Check connection and reload.";return}
