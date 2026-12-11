@@ -308,32 +308,39 @@ async function gen(){
  const R=RPT.find(r=>r[0]==S.tab),d=D(),p=S.p,W=210,{jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),ac=[194,65,12];
  doc.setFillColor(...ac);doc.rect(0,0,W,24,"F");doc.setTextColor(255);
  doc.setFont("helvetica","bold");doc.setFontSize(16);doc.text(R[1].toUpperCase(),14,11);
- doc.setFont("helvetica","normal");doc.setFontSize(10);doc.text(p.project||"Project",14,19);
- doc.text("Report No: "+(d.repno||"-"),W-14,11,{align:"right"});doc.text("Date: "+fmt(d.date),W-14,19,{align:"right"});
+ doc.setFont("helvetica","normal");doc.setFontSize(10);
+ if((p.project||"").trim())doc.text(p.project,14,19);
+ if((d.repno||"").trim())doc.text("Report No: "+d.repno,W-14,11,{align:"right"});
+ if((d.date||"").trim())doc.text("Date: "+fmt(d.date),W-14,19,{align:"right"});
  doc.setTextColor(0);
  const hd=t=>({content:t,styles:{fillColor:[240,240,240],fontStyle:"bold",cellWidth:34}});
- const n=left(),per=d.from?fmt(d.from)+" to "+fmt(d.to):null;
- const body=[[hd("Client"),p.client||"-",hd("Architect"),p.contractor||"-"],[hd("Location"),p.location||"-",hd("Prepared by"),p.by||"-"],[hd("Start date"),fmt(p.start),hd("DEADLINE"),{content:fmt(p.deadline)+(n!=null?`  (${n} days left)`:""),styles:{fontStyle:"bold",textColor:[180,30,30]}}]];
- if(per)body.push([hd("Period"),{content:per,colSpan:3}]);
- if(S.tab=="Daily")body.push([hd("Weather"),(d.w||"Sunny")+(d.temp?", "+d.temp+" °C":""),hd("Work lost (hrs)"),d.wl||"-"]);
- doc.autoTable({startY:30,theme:"grid",styles:{fontSize:9,cellPadding:2},body});
- let y,num=0;
- const title=t=>{y=doc.lastAutoTable.finalY+6;if(y>262){doc.addPage();y=16}num++;doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(...ac);doc.text(num+". "+t,14,y);doc.setTextColor(0);return y+2};
+ const n=left(),per=d.from&&d.to?fmt(d.from)+" to "+fmt(d.to):null;
+ const meta=[];
+ const addMeta=(label,value)=>{if(value!==null&&value!==undefined&&String(value).trim()&&String(value)!=="-")meta.push([hd(label),value])};
+ addMeta("Client",p.client);addMeta("Architect",p.contractor);addMeta("Location",p.location);addMeta("Prepared by",p.by);
+ addMeta("Start date",p.start?fmt(p.start):"");addMeta("Deadline",p.deadline?fmt(p.deadline)+(n!=null?`  (${n} days left)`:""):"");
+ if(per)meta.push([hd("Period"),{content:per,colSpan:3}]);
+ if(S.tab=="Daily"){addMeta("Weather",d.w?d.w+(d.temp?", "+d.temp+" °C":""):"");addMeta("Work lost (hrs)",d.wl)}
+ if(meta.length)doc.autoTable({startY:30,theme:"grid",styles:{fontSize:9,cellPadding:2},body:meta});
+ let y=doc.lastAutoTable?doc.lastAutoTable.finalY:30,num=0;
+ const title=t=>{y=(doc.lastAutoTable?doc.lastAutoTable.finalY:y)+6;if(y>262){doc.addPage();y=16}num++;doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(...ac);doc.text(num+". "+t,14,y);doc.setTextColor(0);return y+2};
  const base={theme:"grid",styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:ac}};
  CFG[S.tab].forEach(s=>{
   if(s.t=="Report details")return;
   if(s.k=="ph"){PDFPH(s,doc,title);return}if(false){const ps=PHS.filter(x=>PH[x[0]]);if(!ps.length)return;if(doc.lastAutoTable.finalY+62>285){doc.addPage();doc.lastAutoTable.finalY=10}const y0=title(s.t),bw=58,bh=44;ps.forEach((x,i)=>{const im=PH[x[0]],sc=Math.min(bw/im.w,bh/im.h),w=im.w*sc,h=im.h*sc,xx=14+PHS.indexOf(x)*62;doc.addImage(im.url,"JPEG",xx+(bw-w)/2,y0+1+(bh-h)/2,w,h);doc.setFontSize(8);doc.setTextColor(90);doc.text(x[1],xx+bw/2,y0+bh+5,{align:"center"});doc.setTextColor(0)});doc.lastAutoTable.finalY=y0+bh+4;return}
   if(s.k=="area"){if(!(d[s.id]||"").trim())return;doc.autoTable({...base,startY:title(s.t),body:[[d[s.id]]]});return}
   if(s.k=="kv"){
-   const f=s.f.filter(x=>d[x[0]]||x[2]=="sel");if(!f.length)return;
+   const f=s.f.filter(x=>d[x[0]]!==undefined&&d[x[0]]!==null&&String(d[x[0]]).trim()!=="");if(!f.length)return;
    const b=[];for(let i=0;i<f.length;i+=2){const r=[];[f[i],f[i+1]].forEach(x=>{if(x){r.push(hd(x[1]));r.push(x[2]=="date"?fmt(d[x[0]]):(d[x[0]]||(x[2]=="sel"?x[3][0]:"")))}else r.push("","")});b.push(r)}
    doc.autoTable({...base,startY:title(s.t),body:b});return}
   const rows=(d[s.id]||[]).filter(r=>s.c.some(c=>(r[c[0]]||"").trim()&&!(r._p||[]).includes(c[0])));
   if(!rows.length)return;
-  const rt=r=>s.c.filter(c=>c[2]=="number").reduce((a,c)=>a+(+r[c[0]]||0),0);
-  const b=rows.map((r,i)=>[i+1,...s.c.map(c=>c[2]=="date"?fmt(r[c[0]]):(r[c[0]]||(c[2]=="sel"?c[3][0]:"-"))),...(s.calc?[rt(r)]:[])]);
-  if(s.tot){const t=[{content:"TOTAL",colSpan:2,styles:{fontStyle:"bold"}}];s.c.slice(1).forEach(c=>t.push(c[2]=="number"?{content:String(rows.reduce((a,r)=>a+(+r[c[0]]||0),0)),styles:{fontStyle:"bold"}}:""));if(s.calc)t.push({content:String(rows.reduce((a,r)=>a+rt(r),0)),styles:{fontStyle:"bold"}});b.push(t)}
-  doc.autoTable({...base,startY:title(s.t),head:[["#",...s.c.map(c=>c[1]),...(s.calc?["Total"]:[])]],body:b,columnStyles:{0:{cellWidth:10}}});
+  const cols=s.c.filter(c=>rows.some(r=>r[c[0]]!==undefined&&r[c[0]]!==null&&String(r[c[0]]).trim()!==""));
+  if(!cols.length)return;
+  const rt=r=>cols.filter(c=>c[2]=="number").reduce((a,c)=>a+(+r[c[0]]||0),0);
+  const b=rows.map((r,i)=>[i+1,...cols.map(c=>c[2]=="date"?(r[c[0]]?fmt(r[c[0]]):""):(r[c[0]]||"")),...(s.calc?[rt(r)]:[])]);
+  if(s.tot){const t=[{content:"TOTAL",colSpan:Math.min(2,cols.length+1),styles:{fontStyle:"bold"}}];cols.slice(1).forEach(c=>t.push(c[2]=="number"?{content:String(rows.reduce((a,r)=>a+(+r[c[0]]||0),0)),styles:{fontStyle:"bold"}}:""));if(s.calc)t.push({content:String(rows.reduce((a,r)=>a+rt(r),0)),styles:{fontStyle:"bold"}});b.push(t)}
+  doc.autoTable({...base,startY:title(s.t),head:[["#",...cols.map(c=>c[1]),...(s.calc?["Total"]:[])]],body:b,columnStyles:{0:{cellWidth:10}}});
  });
  y=doc.lastAutoTable.finalY+22;if(y>272){doc.addPage();y=40}
  doc.setFontSize(9);doc.setFont("helvetica","normal");[0,1,2].forEach(i=>doc.line(14+i*62,y,66+i*62,y));
