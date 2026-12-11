@@ -34,6 +34,7 @@ button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--bd);
 .go{background:var(--ac);color:var(--acx);border:0;font-weight:600;padding:11px 22px;flex:1;max-width:360px}
 .note{font-size:13px;color:var(--warn);min-height:18px}
 .chip{display:inline-block;background:var(--bg);border:1px solid var(--bd);border-radius:20px;padding:2px 10px;font-size:13px;margin-top:8px}
+.dashgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin-bottom:11px}.metric{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:13px}.metric b{display:block;font-size:24px;line-height:1.2}.metric span{font-size:12px;color:var(--mut)}.projectcard{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:8px 0}.projecttop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.track{height:7px;background:var(--bg);border-radius:8px;overflow:hidden;margin:8px 0}.track i{display:block;height:100%;background:var(--ac)}.muted{color:var(--mut);font-size:12px}
 #thb{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:10px;z-index:25;width:38px;height:38px;padding:0;border-radius:50%;font-size:18px;line-height:1}
 #thp{position:fixed;top:calc(52px + env(safe-area-inset-top,0px));right:10px;z-index:25;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;display:none;width:230px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #thp .dots{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
@@ -139,7 +140,7 @@ function fmt(d){if(!d)return"-";const x=new Date(d);return isNaN(x)?d:x.toLocale
 function left(){const d=S.p.deadline;if(!d)return null;const r=D().date||new Date().toISOString().slice(0,10);return Math.round((new Date(d)-new Date(r))/864e5)}
 function chip(){const n=left();$("#dl").textContent=n==null?"Days to deadline: – (set deadline)":"Days to deadline: "+n;}
 function render(){
- $("#tabs").innerHTML=[...RPT,["History"]].map(r=>`<button data-tab="${r[0]}" class="${r[0]==S.tab?"on":""}">${r[0]}</button>`).join("");
+ $("#tabs").innerHTML=[["Dashboard"],...RPT,["History"]].map(r=>`<button data-tab="${r[0]}" class="${r[0]==S.tab?"on":""}">${r[0]}</button>`).join("");
  $("#proj").innerHTML=`<section><h2>Project details (shared by all reports)</h2><div class="g">${PJ.map(f=>`<div class="${f[0]=="deadline"?"req":""}"><label>${f[1]}</label>${inp(f,`data-p="${f[0]}"`,S.p[f[0]])}</div>`).join("")}</div><div class="chip" id="dl"></div></section>`;
  const d=D();
  $("#form").innerHTML=CFG[S.tab].map(s=>{
@@ -197,7 +198,7 @@ function logAct(action,rec,note){
  if(DB)DB.from("report_logs").insert(e).then(r=>{if(r.error){const m=$("#msg");m.style.color="var(--warn)";m.textContent="Log save failed: "+r.error.message}})}
 async function loadLog(){const r=await DB.from("report_logs").select("*").order("ts",{ascending:false}).limit(500);if(!r.error){LG=r.data||[];try{localStorage.setItem("pmc-log",JSON.stringify(LG))}catch(x){}}}
 function renderLog(){
- $("#tabs").innerHTML=[...RPT,["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
+ $("#tabs").innerHTML=[["Dashboard"],...RPT,["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
  $("#proj").innerHTML="";
  const ic={created:"🟢 Created",edited:"🟡 Edited",deleted:"🔴 Deleted",restored:"🔵 Restored"};
  $("#form").innerHTML='<section><div class="rows">'+(LG.map(e=>'<div class="row" style="display:flex;flex-wrap:wrap;align-items:center"><div style="flex:1 1 220px"><b>'+(ic[e.action]||e.action)+'</b> · '+esc(e.type)+' '+esc(e.repno)+'<br><span style="color:var(--mut);font-size:13px">'+esc(e.project||"No project")+' · by '+esc(e.by_name||"unknown")+' · '+new Date(e.ts).toLocaleString("en-GB")+(e.note?'<br>'+esc(e.note):'')+'</span></div>'+(e.action=="deleted"&&e.snap&&!H.some(x=>x.id==e.rid)?'<button data-restore="'+e.id+'">Restore</button>':'')+'</div>').join("")||'<p style="color:var(--mut)">No activity yet. Creating, editing and deleting reports will be recorded here.</p>')+'</div></section>';
@@ -258,14 +259,53 @@ function buildWeekly(){
  const last=ds[ds.length-1].d;d.next=(last.nx||[]).filter(r=>r.a).map(r=>"- "+r.a+(r.t?" ("+r.t+")":"")).join("\n");
  save();render();toast("Built from "+ds.length+" Daily report(s). Please review and add your initiative.")}
 function saveBlob(b,n){const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove()}
+function renderDashboard(){
+ const names=Object.keys(projects());
+ const records=H.slice().sort((a,b)=>(b.ts||0)-(a.ts||0));
+ const delayed=[],upcoming=[];
+ names.forEach(name=>{
+  const rs=records.filter(r=>(r.p&&r.p.project||"").trim()==name);
+  const p=rs[0]&&rs[0].p||{};
+  rs.forEach(r=>(r.d&&r.d.sched||[]).forEach(s=>{
+   const st=(s.t||"").toLowerCase(),due=s.e||s.s;
+   if(st=="delayed")delayed.push({name,activity:s.a||"Unnamed activity",date:due});
+  }));
+  if(p.deadline){const days=Math.ceil((new Date(p.deadline+"T00:00:00")-new Date())/864e5);if(days>=0&&days<=30)upcoming.push({name,days,date:p.deadline});}
+ });
+ const daily=records.filter(r=>r.type=="Daily");
+ const manpower=daily.reduce((sum,r)=>(r.d&&r.d.man||[]).reduce((n,m)=>n+(+m.sk||0)+(+m.us||0),sum),0);
+ const avg=rs=>{const vals=[];rs.filter(r=>r.type=="Daily").forEach(r=>(r.d&&r.d.works||[]).forEach(w=>{if(w.p!==""&&w.p!=null&&isFinite(+w.p))vals.push(+w.p)}));return vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length):null};
+ $("#proj").innerHTML="";
+ $("#form").innerHTML=`
+  <div class="dashgrid">
+   <div class="metric"><b>${names.length}</b><span>Projects recorded</span></div>
+   <div class="metric"><b>${records.length}</b><span>Saved reports</span></div>
+   <div class="metric"><b>${daily.length}</b><span>Daily reports</span></div>
+   <div class="metric"><b>${manpower}</b><span>Manpower entries* (sum of recorded labour)</span></div>
+   <div class="metric"><b>${delayed.length}</b><span>Activities marked delayed</span></div>
+  </div>
+  <section><h2>Project overview</h2>
+   ${names.length?names.map(name=>{
+    const rs=records.filter(r=>(r.p&&r.p.project||"").trim()==name),p=rs[0]&&rs[0].p||{},progress=avg(rs),deadline=p.deadline?new Date(p.deadline+"T00:00:00"):null,days=deadline?Math.ceil((deadline-new Date())/864e5):null;
+    const count=rs.length,latest=rs[0];
+    return '<div class="projectcard"><div class="projecttop"><div><b>'+esc(name)+'</b><div class="muted">'+esc(p.client||"Client not set")+' · '+count+' report(s)</div></div><button data-project="'+esc(name)+'">Open</button></div><div class="track"><i style="width:'+Math.max(0,Math.min(100,progress||0))+'%"></i></div><div class="muted">'+(progress==null?"Progress not entered":progress+"% average recorded work progress")+' · '+(days==null?"Deadline not set":days<0?Math.abs(days)+" day(s) overdue":days+" day(s) to deadline")+'</div><div class="muted">Latest: '+(latest?esc(latest.type+" · "+fmt(latest.d&&latest.d.date)+" · "+new Date(latest.ts).toLocaleDateString("en-GB")):"No reports")+'</div></div>';
+   }).join(""):'<p class="muted">No projects yet. Create your first report and enter a project name to see it here.</p>'}
+  </section>
+  <div class="g">
+   <section><h2>Upcoming deadlines</h2>${upcoming.length?upcoming.sort((a,b)=>a.days-b.days).map(x=>'<p><b>'+esc(x.name)+'</b><br><span class="muted">'+fmt(x.date)+' · '+x.days+' day(s) left</span></p>').join(""):'<p class="muted">No project deadlines within the next 30 days.</p>'}</section>
+   <section><h2>Delayed activities</h2>${delayed.length?delayed.map(x=>'<p><b>'+esc(x.activity)+'</b><br><span class="muted">'+esc(x.name)+(x.date?' · '+fmt(x.date):'')+'</span></p>').join(""):'<p class="muted">No activities marked delayed in saved schedules.</p>'}</section>
+  </div>
+  <section><h2>Recent reports</h2>${records.slice(0,6).map(r=>'<div class="projectcard"><b>'+esc(r.type)+' '+esc(r.d&&r.d.repno||"")+'</b><div class="muted">'+esc(r.p&&r.p.project||"No project")+' · '+fmt(r.d&&r.d.date)+' · '+new Date(r.ts).toLocaleString("en-GB")+'</div><button data-open="'+esc(r.id)+'" style="margin-top:7px">Open report</button></div>').join("")||'<p class="muted">No saved reports yet.</p>'}</section>
+  <p class="muted">*Manpower figure is the sum of labour counts entered in saved Daily reports, not a live headcount.</p>`;
+}
 function renderHist(){
- $("#tabs").innerHTML=[...RPT,["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
+ $("#tabs").innerHTML=[["Dashboard"],...RPT,["History"]].map(r=>'<button data-tab="'+r[0]+'" class="'+(r[0]==S.tab?"on":"")+'">'+r[0]+'</button>').join("");
  $("#proj").innerHTML="";
  const q=(S.q||"").toLowerCase();
  const L=H.filter(r=>(!S.pf||(r.p.project||"")==S.pf)&&(!q||(r.type+" "+(r.p.project||"")+" "+(r.d.repno||"")+" "+(r.d.date||"")).toLowerCase().includes(q)));
  $("#form").innerHTML='<section><input id="hq" placeholder="Search project, report no., type…" value="'+esc(S.q||"")+'"><div class="rows" style="margin-top:10px">'+(L.map(r=>'<div class="row" style="display:flex;flex-wrap:wrap;align-items:center"><div style="flex:1 1 220px"><b>'+r.type+' '+esc(r.d.repno||"")+'</b><br><span style="color:var(--mut);font-size:13px">'+esc(r.p.project||"No project")+' · '+fmt(r.d.date)+(r.author?' · created by '+esc(r.author):'')+(r.edited_by&&r.edited_by!=r.author?' · last edit by '+esc(r.edited_by):'')+' · saved '+new Date(r.ts).toLocaleString("en-GB")+'</span></div><button data-open="'+r.id+'">Open</button><button data-copy="'+r.id+'">Copy</button><button class="del" data-rm="'+r.id+'">✕</button></div>').join("")||'<p style="color:var(--mut)">No saved reports yet. Fill a report and tap Save or Generate PDF.</p>')+'</div></section><section><h2>Backup</h2><p style="color:var(--mut);font-size:13px;margin-top:0">Reports are saved in this browser only. Export a backup to keep them safe or move them to another device.</p><button id="ex">Export backup</button> <label style="margin-top:10px">Import backup file</label><input type="file" id="im" accept=".json"></section>';
 }
-const _r=render;render=function(){$(".bar").style.display=S.tab=="History"?"none":"flex";if(S.tab=="History"){renderHist();if(DB)Promise.all([loadH(),loadLog()]).then(()=>{if(S.tab=="History")renderHist()});return}_r();fold();extras()};
+const _r=render;render=function(){$(".bar").style.display=(S.tab=="History"||S.tab=="Dashboard")?"none":"flex";if(S.tab=="Dashboard"){renderDashboard();if(DB)loadH().then(()=>{if(S.tab=="Dashboard")renderDashboard()});return}if(S.tab=="History"){renderHist();if(DB)Promise.all([loadH(),loadLog()]).then(()=>{if(S.tab=="History")renderHist()});return}_r();fold();extras()};
 document.addEventListener("input",e=>{if(e.target.dataset.pn!==undefined)PH[+e.target.dataset.pn].n=e.target.value;if(e.target.id=="hq"){S.q=e.target.value;renderHist();const h=$("#hq");h.focus();h.setSelectionRange(1e3,1e3)}});
 document.addEventListener("click",e=>{
  const t=e.target,a=t.dataset;
@@ -292,6 +332,7 @@ document.addEventListener("input",e=>{
 document.addEventListener("click",e=>{
  const a=e.target.dataset;
  if(a.tab){S.tab=a.tab;$("#msg").textContent="";save();render()}
+ if(a.project){S.p={...((projects())[a.project]||{}),by:S.p.by};S.tab="Daily";save();render()}
  if(a.add){D()[a.add].push({});save();render()}
  if(a.del){const r=D()[a.del];r.splice(+a.i,1);if(!r.length)r.push({});save();render()}
 });
