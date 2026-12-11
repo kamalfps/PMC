@@ -140,7 +140,7 @@ function left(){const d=S.p.deadline;if(!d)return null;const r=D().date||new Dat
 function chip(){const n=left();$("#dl").textContent=n==null?"Days to deadline: – (set deadline)":"Days to deadline: "+n;}
 function render(){
  $("#tabs").innerHTML=[...RPT,["History"]].map(r=>`<button data-tab="${r[0]}" class="${r[0]==S.tab?"on":""}">${r[0]}</button>`).join("");
- $("#proj").innerHTML=`<section><h2>Project details (shared by all reports)</h2><div class="g">${PJ.map(f=>`<div class="${f[0]=="deadline"?"req":""}"><label>${f[1]}</label>${inp(f,`data-p="${f[0]}"`,S.p[f[0]])}</div>`).join("")}</div><div class="chip" id="dl"></div></section>`;
+ $("#proj").innerHTML=`<section><h2>Project details (shared by all reports)</h2><div class="g">${PJ.map(f=>`<div class="${f[0]=="deadline"?"req":""}"><label>${f[1]}</label>${inp(f,`data-p="${f[0]}"`,S.p[f[0]])}</div>`).join("")}<div><label>Letterhead logo / photo (optional)</label><input type="file" accept="image/*" data-logo><small>PNG or JPG. Used in generated PDF letterhead.</small>${S.p.logo?`<img src="${S.p.logo}" alt="Letterhead logo preview" style="display:block;max-width:150px;max-height:80px;object-fit:contain;margin-top:8px"> <button type="button" data-logo-remove>Remove logo</button>`:""}</div></div><div class="chip" id="dl"></div></section>`;
  const d=D();
  $("#form").innerHTML=CFG[S.tab].map(s=>{
   if(s.k=="kv")return `<section><h2>${s.t}</h2><div class="g">${s.f.map(f=>`<div><label>${f[1]}</label>${inp(f,`data-f="${f[0]}"`,d[f[0]])}</div>`).join("")}</div></section>`;
@@ -272,6 +272,7 @@ document.addEventListener("click",e=>{
  if(a.open||a.copy){const r=H.find(x=>x.id==(a.open||a.copy));if(!r)return;S.tab=r.type;S.p={...r.p};S.d[r.type]=JSON.parse(JSON.stringify(r.d));PH=ph2(r.ph);if(a.copy){S.cur[r.type]=null;delete S.d[r.type].repno}else S.cur[r.type]=r.id;save();render()}
  if(a.rm&&confirm("Delete this saved report?")){const r0=H.find(x=>x.id==a.rm);if(r0)logAct("deleted",r0);if(DB)DB.from("reports").delete().eq("id",a.rm).then(r=>{if(r.error)alert("Could not delete: "+r.error.message)});H=H.filter(x=>x.id!=a.rm);saveH();renderHist()}
  if(a.padd){PH.push({n:""});render()}
+ if(a.logoRemove){delete S.p.logo;save();render()}
  if(a.pdel!==undefined){PH.splice(+a.pdel,1);if(!PH.length)PH.push({n:""});render()}
  
  if(t.id=="so"&&DB){DB.auth.signOut()}
@@ -281,7 +282,7 @@ document.addEventListener("click",e=>{
  if(a.restore){const e=LG.find(x=>x.id==a.restore);if(e&&e.snap&&!H.some(x=>x.id==e.rid)){H.unshift(e.snap);saveH();cloud(e.snap);logAct("restored",e.snap,"Restored (photos are not restored)")}renderHist()}
  if(t.id=="ex")saveBlob(new Blob([JSON.stringify(H)],{type:"application/json"}),"pmc-reports-backup.json");
 });
-document.addEventListener("change",e=>{if(e.target.id!="im"||!e.target.files[0])return;const fr=new FileReader();fr.onload=()=>{try{JSON.parse(fr.result).forEach(r=>{if(r&&r.id&&!H.some(x=>x.id==r.id))H.push(r)});H.sort((a,b)=>b.ts-a.ts);saveH();renderHist()}catch(err){alert("Invalid backup file")}};fr.readAsText(e.target.files[0])});
+document.addEventListener("change",e=>{if(e.target.dataset.logo!==undefined&&e.target.files&&e.target.files[0]){const file=e.target.files[0];if(!file.type.startsWith("image/")){toast("Choose an image file",true);return}const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),scale=Math.min(1,500/Math.max(im.width,im.height));c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext("2d").drawImage(im,0,0,c.width,c.height);S.p.logo=c.toDataURL("image/jpeg",.82);save();render();toast("Letterhead logo saved on this browser")};im.onerror=()=>toast("Could not read that image",true);im.src=fr.result};fr.readAsDataURL(file);return}if(e.target.id!="im"||!e.target.files[0])return;const fr=new FileReader();fr.onload=()=>{try{JSON.parse(fr.result).forEach(r=>{if(r&&r.id&&!H.some(x=>x.id==r.id))H.push(r)});H.sort((a,b)=>b.ts-a.ts);saveH();renderHist()}catch(err){alert("Invalid backup file")}};fr.readAsText(e.target.files[0])});
 document.addEventListener("input",e=>{
  const t=e.target,a=t.dataset;
  if(a.p!==undefined){S.p[a.p]=t.value;chip()}
@@ -306,7 +307,7 @@ async function gen(){
  if(!window.jspdf){msg.textContent="PDF library failed to load. Check connection and reload.";return}
  saveRec();
  const R=RPT.find(r=>r[0]==S.tab),d=D(),p=S.p,W=210,{jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),ac=[194,65,12];
- doc.setFillColor(...ac);doc.rect(0,0,W,27,"F");doc.setTextColor(255);
+ doc.setFillColor(...ac);doc.rect(0,0,W,27,"F");if(p.logo){try{const fmtLogo=p.logo.startsWith("data:image/png")?"PNG":"JPEG";doc.addImage(p.logo,fmtLogo, W-42,2,26,22,"pmc-logo","FAST")}catch(e){console.warn("Letterhead logo could not be added",e)}}doc.setTextColor(255);
  doc.setFont("helvetica","bold");doc.setFontSize(10);if((p.company||"").trim())doc.text(p.company,14,7);
  doc.setFontSize(16);doc.text(R[1].toUpperCase(),14,14);
  doc.setFont("helvetica","normal");doc.setFontSize(10);
