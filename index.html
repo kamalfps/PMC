@@ -23,7 +23,7 @@ h2{font-size:14px;margin:0 0 9px;color:var(--ac)}
 label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
 input,select,textarea{width:100%;font:inherit;color:var(--tx);background:var(--in);border:1px solid var(--bd);border-radius:7px;padding:8px}
 textarea{min-height:72px;resize:vertical}
-.req>h2::after,.req>label::after{content:" *";color:var(--warn)}
+
 .rows{display:flex;flex-direction:column;gap:8px}
 .row{display:grid;gap:6px;align-items:end;padding:8px;border:1px solid var(--bd);border-radius:8px}
 @media(max-width:600px){.row{grid-template-columns:1fr 1fr!important}.row>:first-child{grid-column:1/-1}}
@@ -52,7 +52,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ac);font-size:14px}details[op
 <div id="toast"></div>
 <div class="wrap">
 <h1>PMC Report Generator</h1>
-<p style="margin:0 0 10px;color:var(--mut);font-size:13px">1. Pick a report · 2. Fill the open boxes (* = required) · 3. Tap Generate PDF</p>
+<p style="margin:0 0 10px;color:var(--mut);font-size:13px">1. Pick a report · 2. Fill any fields you want · 3. Tap Generate PDF</p>
 <div id="who" style="font-size:13px;color:var(--mut);margin-bottom:4px"></div>
 <div id="dbs" style="font-size:13px;margin-bottom:8px;color:var(--mut)">Database status: no save yet</div>
 <div class="tabs" id="tabs"></div>
@@ -161,7 +161,7 @@ function fold(){
   const def=isProj?!(S.p.project&&S.p.deadline):(req||t=="Report details");
   const det=document.createElement("details"),sm=document.createElement("summary");
   det.open=key in OPEN?OPEN[key]:def;
-  sm.textContent=t+(req?" *":"");
+  sm.textContent=t;
   h.remove();
   det.appendChild(sm);
   while(sec.firstChild)det.appendChild(sec.firstChild);
@@ -298,15 +298,7 @@ document.addEventListener("click",e=>{
 $("#clr").onclick=()=>{if(confirm("Clear this "+S.tab+" report? (Project details stay.)")){S.d[S.tab]={};S.cur[S.tab]=null;PH=[{n:""}];save();render()}};
 
 document.addEventListener("change",e=>{const k=e.target.dataset.ph,ix=+e.target.dataset.i,f=e.target.files&&e.target.files[0];if(!k||!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);PH[ix][k]={url:c.toDataURL("image/jpeg",.7),w:c.width,h:c.height};render()};im.src=fr.result};fr.readAsDataURL(f)});
-function missing(){
- const m=[],d=D();
- if(!S.p.deadline)m.push("Project deadline");
- CFG[S.tab].forEach(s=>{
-  if(s.k=="area"&&s.req&&!(d[s.id]||"").trim())m.push(s.t);
-  if(s.k=="tb"&&s.req&&!(d[s.id]||[]).some(r=>(r[s.c[0][0]]||"").trim()))m.push(s.t);
- });
- return m;
-}
+function missing(){ return []; }
 async function gen(){
  const msg=$("#msg");msg.style.color="var(--warn)";msg.textContent="";
  const m=missing();
